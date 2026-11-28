@@ -19,6 +19,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 <div id="sky"></div>
 <canvas id="c"></canvas>
 <div id="help">WASD / Up-Down: move &nbsp; Left-Right: turn camera &nbsp; Space: jump &nbsp; Drag mouse: look &nbsp; Wheel: zoom &nbsp; Shift: shift lock</div>
+<div id="dbg" style="position:fixed;left:8px;top:34px;color:#fff;font:11px monospace;background:rgba(0,0,0,.3);padding:2px 6px">v0.5 | keys: (none) | click the game once if keys do nothing</div>
 <div id="plist"><div class="h">Player List</div><div class="n">Player</div></div>
 <div id="bar"><i></i><b>HEALTH</b></div>
 <div id="leave" onclick="location.reload()">&#9664; Leave</div>
@@ -142,7 +143,7 @@ const HX=1,HZ=1,HH=5; // collision half-extents x/z, height (feet at y)
 const keys={};
 const KMAP={w:'KeyW',a:'KeyA',s:'KeyS',d:'KeyD',' ':'Space',ArrowUp:'ArrowUp',ArrowDown:'ArrowDown',ArrowLeft:'ArrowLeft',ArrowRight:'ArrowRight'};
 function kc(e){return e.code&&e.code!=='Unidentified'?e.code:(KMAP[e.key]||KMAP[(e.key||'').toLowerCase()]||e.key)}
-addEventListener('keydown',e=>{keys[kc(e)]=true;if(kc(e)==='Space'||kc(e).startsWith('Arrow'))e.preventDefault()});
+addEventListener('keydown',e=>{keys[kc(e)]=true;document.getElementById('dbg').textContent='v0.5 | key: '+kc(e)+' | pos '+pl.x.toFixed(0)+','+pl.y.toFixed(1)+','+pl.z.toFixed(0)+(pl.onGround?' ground':' air');if(kc(e)==='Space'||kc(e).startsWith('Arrow'))e.preventDefault()});
 addEventListener('keyup',e=>keys[kc(e)]=false);
 addEventListener('blur',()=>{for(const k in keys)keys[k]=false});
 window.focus();document.addEventListener('mousedown',()=>window.focus());
