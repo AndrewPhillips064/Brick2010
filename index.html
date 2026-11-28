@@ -29,7 +29,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 <tr><td>H</td><td>Show or hide these instructions</td></tr>
 </table>
 <div class="go" id="go">PLAY</div>
-<div class="sm">Climb the coloured steps and watch your shadow. Press H any time.<br>version 0.9.9</div>
+<div class="sm">Climb the coloured steps and watch your shadow. Press H any time.<br>version 0.9.10</div>
 </div></div>
 <script>
 "use strict";
@@ -318,18 +318,24 @@ function loop(now){const dt=Math.max(0,Math.min(.05,(now-last)/1000));last=now;u
 requestAnimationFrame(loop);
 window.__game={pl,cam,world};
 
-// ---------- live auto-update: checks GitHub every 20 s and swaps in the new version without relaunching ----------
-const VERSION='0.9.9';
-(function(){const URLS=['https://raw.githubusercontent.com/AndrewPhillips064/Brick2010/main/index.html'];
- let busy=false,bar=null;
+// ---------- live auto-update: asks GitHub for the newest commit, then loads that exact commit (no CDN cache), swaps without relaunching ----------
+const VERSION='0.9.10';
+(function(){const REPO='AndrewPhillips064/Brick2010';
+ let busy=false,bar=null,lastSha=null,lastRun=0;
  function newer(a,b){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const p=x[i]||0,q=y[i]||0;if(p!==q)return p>q}return false}
- async function check(){if(busy)return;busy=true;
-  try{const r=await fetch(URLS[0]+'?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw 0;const t=await r.text();
+ async function getText(u){const r=await fetch(u,{cache:'no-store'});if(!r.ok)throw 0;return r.text()}
+ async function check(){if(busy||Date.now()-lastRun<30000)return;busy=true;lastRun=Date.now();
+  try{let t;
+   try{const sha=(await (await fetch('https://api.github.com/repos/'+REPO+'/commits/main',{cache:'no-store',headers:{Accept:'application/vnd.github.sha'}})).text()).trim();
+    if(!/^[0-9a-f]{40}$/.test(sha))throw 0;
+    if(sha===lastSha){busy=false;return}
+    t=await getText('https://raw.githubusercontent.com/'+REPO+'/'+sha+'/index.html');lastSha=sha}
+   catch(e){t=await getText('https://raw.githubusercontent.com/'+REPO+'/main/index.html?t='+Date.now())}
    const m=t.match(/const VERSION='([^']+)'/);
    if(m&&newer(m[1],VERSION)&&t.indexOf('</html>')>0){
-    if(!bar){bar=document.createElement('div');bar.style.cssText='position:fixed;top:8px;left:50%;transform:translateX(-50%);background:#1b6;color:#fff;font:600 14px sans-serif;padding:8px 16px;border-radius:6px;cursor:pointer;z-index:99;box-shadow:0 2px 8px #0006';document.body.appendChild(bar)}
+    if(!bar){bar=document.createElement('div');bar.style.cssText='position:fixed;top:8px;left:50%;transform:translateX(-50%);background:#1b6;color:#fff;font:600 14px sans-serif;padding:8px 16px;border-radius:6px;z-index:99;box-shadow:0 2px 8px #0006';document.body.appendChild(bar)}
     bar.textContent='Updating to '+m[1]+'...';
     setTimeout(()=>{location.replace(URL.createObjectURL(new Blob([t],{type:'text/html'})))},300)}}
   catch(e){}busy=false}
- setTimeout(check,2000);setInterval(check,20000);addEventListener('focus',check)})();
+ setTimeout(check,2000);setInterval(check,60000);addEventListener('focus',check)})();
 </script></body></html>
