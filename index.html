@@ -30,7 +30,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 <tr><td>H</td><td>Show or hide these instructions</td></tr>
 </table>
 <div class="go" id="go">PLAY</div>
-<div class="sm">Climb the coloured steps and watch your shadow. Press H any time.<br>version 0.14.24</div>
+<div class="sm">Climb the coloured steps and watch your shadow. Press H any time.<br>version 0.14.25</div>
 </div></div>
 <script>
 "use strict";
@@ -79,7 +79,9 @@ float gB;
 float tx(vec2 uv,float z){vec4 c=texture2D(smap,uv);if(c.a<.5)return 0.;if(abs(c.a-selfA)<.02)return 0.;return z>unp(c)+gB?1.:0.;}
 float bil(vec2 uv,float z){vec2 f=uv*SZ-.5,i=floor(f),w=f-i;vec2 b=(i+.5)/SZ;float e=1./SZ;
  return mix(mix(tx(b,z),tx(b+vec2(e,0.),z),w.x),mix(tx(b+vec2(0.,e),z),tx(b+vec2(e,e),z),w.x),w.y);}
-float shadowAt(vec2 uv,float z){float e=2.2/SZ;return (bil(uv+vec2(-e,-e),z)+bil(uv+vec2(e,-e),z)+bil(uv+vec2(-e,e),z)+bil(uv+vec2(e,e),z)+bil(uv,z)*2.)*.1428571;}
+float shadowAt(vec2 uv,float z){float e=1.7/SZ,s=0.;
+ for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){float w=(i==0?2.:1.)*(j==0?2.:1.);s+=w*bil(uv+vec2(float(i),float(j))*e,z);}
+ return s*.0625;}
 void main(){vec3 N=normalize(vn);
  float d=max(dot(N,L0),0.)*0.62+clamp(dot(N,L1),0.,1.)*0.22+0.42;
  vec4 t=texture2D(tex,vec2(srot.x*vuv.x+srot.y*vuv.y,srot.z*vuv.x+srot.w*vuv.y)*.5);
@@ -462,7 +464,7 @@ requestAnimationFrame(loop);
 window.__game={pl,cam,world};
 
 // ---------- live auto-update: asks GitHub for the newest commit, then loads that exact commit (no CDN cache), swaps without relaunching ----------
-const VERSION='0.14.24';
+const VERSION='0.14.25';
 (function(){const REPO='AndrewPhillips064/Brick2010';
  let busy=false,bar=null,lastSha=null,lastRun=0;
  function newer(a,b){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const p=x[i]||0,q=y[i]||0;if(p!==q)return p>q}return false}
