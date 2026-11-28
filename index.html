@@ -31,7 +31,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 <tr><td>H</td><td>Show or hide these instructions</td></tr>
 </table>
 <div class="go" id="go">PLAY</div>
-<div class="sm">Climb the coloured steps and watch your shadow. Press H any time.<br>version 0.14.39</div>
+<div class="sm">Climb the coloured steps and watch your shadow. Press H any time.<br>version 0.14.40</div>
 </div></div>
 <script>
 "use strict";
@@ -71,7 +71,7 @@ precision highp float;
 precision mediump float;
 #endif
 varying vec3 vn;varying vec2 vuv;varying float vtop;varying vec3 vloc,vwld;varying vec3 vls;varying vec3 vsn;
-uniform sampler2D smap;uniform float shadowOn;uniform vec3 shTone;uniform float SZ;uniform float shBias;uniform float selfSh;uniform float camShade;uniform float selfA;uniform float mapOn;uniform sampler2D mtex,etex;uniform float mat,mscale,mrefl;uniform vec3 vR,vU,vF;
+uniform sampler2D smap;uniform float shadowOn;uniform vec3 shTone;uniform float SZ;uniform float shBias;uniform float selfSh;uniform float camShade;uniform float selfA;uniform float mapOn;uniform sampler2D mtex,etex;uniform float mat,mscale,mrefl,ks,kexp,kr;uniform vec3 vR,vU,vF;
 uniform vec3 col;uniform sampler2D tex;uniform sampler2D faceTex;uniform float studs;uniform vec4 srot;uniform float faceOn;uniform vec3 eye;
 const vec3 L0=vec3(-0.4458,0.8256,0.3382);
 const vec3 L1=vec3(0.5164,-0.5164,-0.6770);
@@ -96,6 +96,9 @@ void main(){vec3 N=normalize(vn);
   if(mat<1.5)c+=mt.rgb-.5;else c=mix(c,mt.rgb,mt.a);
   if(mrefl>0.){vec3 Vv=normalize(eye-vwld),rv=reflect(-Vv,N);vec3 rs=vec3(dot(rv,vR),dot(rv,vU),dot(rv,-vF));float m=2.*sqrt(rs.x*rs.x+rs.y*rs.y+(rs.z+1.)*(rs.z+1.));
    vec3 env=texture2D(etex,rs.xy/m+.5).rgb;float fr=.35+.65*pow(1.-max(dot(N,Vv),0.),3.);c+=env*mrefl*fr*d;}}
+ if(ks>0.||kr>0.){vec3 Vv=normalize(eye-vwld);vec3 Hh=normalize(L0+Vv);c+=vec3(ks*pow(max(dot(N,Hh),0.),kexp)); // plastic.material Med: Ks .75, SpecExpon 81
+  if(kr>0.){vec3 rv=reflect(-Vv,N);vec3 rs=vec3(dot(rv,vR),dot(rv,vU),dot(rv,-vF));float m=2.*sqrt(rs.x*rs.x+rs.y*rs.y+(rs.z+1.)*(rs.z+1.));
+   vec3 env=texture2D(etex,rs.xy/m+.5).rgb;float fr=.05+.95*pow(1.-max(dot(N,Vv),0.),3.55);c=mix(c,env,kr*fr);}} // Kr .35-.45, FresnelMin .05, FresnelExp 3.55
  if(shadowOn>.5&&vls.x>0.&&vls.x<1.&&vls.y>0.&&vls.y<1.){gB=shBias;
   float sh=shadowAt(vls.xy,vls.z),ss=0.;if(selfSh>.5){float q=0.,e2=2./SZ;for(int j=-3;j<=3;j++){float fj=float(j),wj=fj==0.?20.:(abs(fj)==1.?15.:(abs(fj)==2.?6.:1.));for(int i=-3;i<=3;i++){float fi=float(i),wi=fi==0.?20.:(abs(fi)==1.?15.:(abs(fi)==2.?6.:1.));q+=wi*wj*bil(vls.xy+vec2(fi,fj)*e2,vls.z);}}sh=smoothstep(.3,.7,q/4096.);}
   if(selfSh>.5){vec3 Nq=faceOn>.5?N:vsn;if(faceOn>.5){float a=atan(N.x,N.z),st=.5236;a=floor(a/st+.5)*st;float hl=length(N.xz);Nq=vec3(sin(a)*hl,N.y,cos(a)*hl);}
@@ -437,7 +440,9 @@ for(const k in cfg){const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);g
  MATS[k]={t,m:cfg[k][0],s:cfg[k][1],r:cfg[k][2]};const im=new Image();im.onload=()=>{gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,t);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,im);gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.activeTexture(gl.TEXTURE0)};im.src=src[k]}}
 function drawLit(o,model,recv=true,pidx=-1){gl.uniform1f(gl.getUniformLocation(P,'mapOn'),1);gl.uniform1f(gl.getUniformLocation(P,'selfA'),pidx<0?-1:.55+.045*pidx);gl.uniform1f(gl.getUniformLocation(P,'shadowOn'),1);gl.uniform1f(gl.getUniformLocation(P,'shBias'),recv?.0006:.0012);gl.uniform1f(gl.getUniformLocation(P,'camShade'),((window.__cam[0]-pl.x)*-.4577+(window.__cam[2]-pl.z)*.2788)<0?1:0);gl.uniform1f(gl.getUniformLocation(P,'selfSh'),recv?0:1);gl.uniform3fv(gl.getUniformLocation(P,'col'),o.c);
  gl.uniform1f(gl.getUniformLocation(P,'studs'),(o.k==='box'||o.k==='torso'||o.k==='limb')?1:0);
- {const mt=o.mat?MATS[o.mat]:null;gl.uniform1f(gl.getUniformLocation(P,'mat'),mt?mt.m:0);if(mt){gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,mt.t);gl.uniform1i(gl.getUniformLocation(P,'mtex'),3);gl.uniform1f(gl.getUniformLocation(P,'mscale'),mt.s);gl.uniform1f(gl.getUniformLocation(P,'mrefl'),mt.r);if(mt.r>0){gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,ENVT);gl.uniform1i(gl.getUniformLocation(P,'etex'),4);const V=window.__VW;gl.uniform3f(gl.getUniformLocation(P,'vR'),V[0],V[4],V[8]);gl.uniform3f(gl.getUniformLocation(P,'vU'),V[1],V[5],V[9]);gl.uniform3f(gl.getUniformLocation(P,'vF'),-V[2],-V[6],-V[10])}gl.activeTexture(gl.TEXTURE0)}else gl.uniform1f(gl.getUniformLocation(P,'mrefl'),0)}
+ {const pl2=recv&&!o.mat;gl.uniform1f(gl.getUniformLocation(P,'ks'),pl2?.75:0);gl.uniform1f(gl.getUniformLocation(P,'kexp'),81);gl.uniform1f(gl.getUniformLocation(P,'kr'),pl2?.4:0);
+  if(pl2){gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,ENVT);gl.uniform1i(gl.getUniformLocation(P,'etex'),4);const V=window.__VW;gl.uniform3f(gl.getUniformLocation(P,'vR'),V[0],V[4],V[8]);gl.uniform3f(gl.getUniformLocation(P,'vU'),V[1],V[5],V[9]);gl.uniform3f(gl.getUniformLocation(P,'vF'),-V[2],-V[6],-V[10]);gl.activeTexture(gl.TEXTURE0)}
+ const mt=o.mat?MATS[o.mat]:null;gl.uniform1f(gl.getUniformLocation(P,'mat'),mt?mt.m:0);if(mt){gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,mt.t);gl.uniform1i(gl.getUniformLocation(P,'mtex'),3);gl.uniform1f(gl.getUniformLocation(P,'mscale'),mt.s);gl.uniform1f(gl.getUniformLocation(P,'mrefl'),mt.r);if(mt.r>0){gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,ENVT);gl.uniform1i(gl.getUniformLocation(P,'etex'),4);const V=window.__VW;gl.uniform3f(gl.getUniformLocation(P,'vR'),V[0],V[4],V[8]);gl.uniform3f(gl.getUniformLocation(P,'vU'),V[1],V[5],V[9]);gl.uniform3f(gl.getUniformLocation(P,'vF'),-V[2],-V[6],-V[10])}gl.activeTexture(gl.TEXTURE0)}else gl.uniform1f(gl.getUniformLocation(P,'mrefl'),0)}
  gl.uniform1f(gl.getUniformLocation(P,'faceOn'),o.k==='head'?1:0);
  gl.uniform4fv(gl.getUniformLocation(P,'srot'),(o.k==='torso'||o.k==='limb')?STUD_ROT:[1,0,0,1]);
  if(o.k==='box'&&!o.nb&&o.sx<400){gl.uniformMatrix4fv(gl.getUniformLocation(P,'model'),false,model);gl.uniform3f(gl.getUniformLocation(P,'size'),o.sx,o.sy,o.sz);
@@ -553,7 +558,7 @@ requestAnimationFrame(loop);
 window.__game={pl,cam,world};
 
 // ---------- live auto-update: asks GitHub for the newest commit, then loads that exact commit (no CDN cache), swaps without relaunching ----------
-const VERSION='0.14.39';
+const VERSION='0.14.40';
 (function(){const REPO='AndrewPhillips064/Brick2010';
  let busy=false,bar=null,lastSha=null,lastRun=0;
  function newer(a,b){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const p=x[i]||0,q=y[i]||0;if(p!==q)return p>q}return false}
