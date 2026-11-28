@@ -30,7 +30,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 <tr><td>H</td><td>Show or hide these instructions</td></tr>
 </table>
 <div class="go" id="go">PLAY</div>
-<div class="sm">Climb the coloured steps and watch your shadow. Press H any time.<br>version 0.14.2</div>
+<div class="sm">Climb the coloured steps and watch your shadow. Press H any time.<br>version 0.14.3</div>
 </div></div>
 <script>
 "use strict";
@@ -70,7 +70,7 @@ precision highp float;
 precision mediump float;
 #endif
 varying vec3 vn;varying vec2 vuv;varying float vtop;varying vec3 vloc,vwld;varying vec3 vls;
-uniform sampler2D smap;uniform float shadowOn;uniform vec3 shTone;uniform float SZ;uniform float shBias;uniform float selfSh;
+uniform sampler2D smap;uniform float shadowOn;uniform vec3 shTone;uniform float SZ;uniform float shBias;uniform float selfSh;uniform float camShade;
 uniform vec3 col;uniform sampler2D tex;uniform sampler2D faceTex;uniform float studs;uniform vec4 srot;uniform float faceOn;uniform vec3 eye;
 const vec3 L0=vec3(-0.4458,0.8256,0.3382);
 const vec3 L1=vec3(0.5164,-0.5164,-0.6770);
@@ -87,7 +87,7 @@ void main(){vec3 N=normalize(vn);
  vec3 c=base*d;
  if(shadowOn>.5&&vls.x>0.&&vls.x<1.&&vls.y>0.&&vls.y<1.){float sh=shadowAt(vls.xy,vls.z);
   if(selfSh>.5){vec3 Nq=N;if(faceOn>.5){float a=atan(N.x,N.z),st=.62832;a=floor(a/st+.5)*st;float hl=length(N.xz);Nq=vec3(sin(a)*hl,N.y,cos(a)*hl);}
-   sh=max(sh,step(dot(Nq,vec3(-.4577,.8478,.2788)),0.));}
+   sh=max(sh,step(dot(Nq,vec3(-.4577,.8478,.2788)),0.));sh=max(sh,camShade);}
   c*=mix(vec3(1.),shTone,sh);}
  if(faceOn>0.5){vec3 V=normalize(eye-vwld);vec3 H=normalize(L0+V);c+=vec3(pow(max(dot(N,H),0.),30.)*0.35);}
  gl_FragColor=vec4(c,1.);}`);
@@ -396,7 +396,7 @@ function drawMesh(prg,mesh,model,size){gl.uniformMatrix4fv(gl.getUniformLocation
  if(prg===P)gl.uniform3f(gl.getUniformLocation(prg,'size'),size[0],size[1],size[2]);
  bindMesh(mesh,prg);gl.drawElements(gl.TRIANGLES,mesh.n,gl.UNSIGNED_SHORT,0)}
 let STUD_ROT=[-1,0,0,-1];
-function drawLit(o,model,recv=true){gl.uniform1f(gl.getUniformLocation(P,'shadowOn'),1);gl.uniform1f(gl.getUniformLocation(P,'shBias'),recv?.0006:.0035);gl.uniform1f(gl.getUniformLocation(P,'selfSh'),recv?0:1);gl.uniform3fv(gl.getUniformLocation(P,'col'),o.c);
+function drawLit(o,model,recv=true){gl.uniform1f(gl.getUniformLocation(P,'shadowOn'),1);gl.uniform1f(gl.getUniformLocation(P,'shBias'),recv?.0006:.0035);gl.uniform1f(gl.getUniformLocation(P,'camShade'),((window.__cam[0]-pl.x)*-.4577+(window.__cam[2]-pl.z)*.2788)<0?1:0);gl.uniform1f(gl.getUniformLocation(P,'selfSh'),recv?0:1);gl.uniform3fv(gl.getUniformLocation(P,'col'),o.c);
  gl.uniform1f(gl.getUniformLocation(P,'studs'),(o.k==='box'||o.k==='torso'||o.k==='limb')?1:0);
  gl.uniform1f(gl.getUniformLocation(P,'faceOn'),o.k==='head'?1:0);
  gl.uniform4fv(gl.getUniformLocation(P,'srot'),(o.k==='torso'||o.k==='limb')?STUD_ROT:[1,0,0,1]);
@@ -443,7 +443,7 @@ function frame(){
   for(const q of parts)if(q.sh)drawMesh(PD,MESH[q.k],q.m,[q.sx,q.sy,q.sz]);
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,cv.width,cv.height);gl.clearColor(0,0,0,0);
   window.__lvp=lvp}
- const VW=M.look(ce,look,[0,1,0]);drawSky(VW,cv.width/cv.height);
+ window.__cam=ce;const VW=M.look(ce,look,[0,1,0]);drawSky(VW,cv.width/cv.height);
  gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);
  gl.useProgram(P);gl.uniformMatrix4fv(gl.getUniformLocation(P,'lvp'),false,window.__lvp);gl.uniform3f(gl.getUniformLocation(P,'shTone'),.72,.714,.739);gl.uniform1f(gl.getUniformLocation(P,'SZ'),SMS);
  gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,smTex);gl.uniform1i(gl.getUniformLocation(P,'smap'),2);gl.activeTexture(gl.TEXTURE0);gl.uniformMatrix4fv(gl.getUniformLocation(P,'vp'),false,vp);
@@ -459,7 +459,7 @@ requestAnimationFrame(loop);
 window.__game={pl,cam,world};
 
 // ---------- live auto-update: asks GitHub for the newest commit, then loads that exact commit (no CDN cache), swaps without relaunching ----------
-const VERSION='0.14.2';
+const VERSION='0.14.3';
 (function(){const REPO='AndrewPhillips064/Brick2010';
  let busy=false,bar=null,lastSha=null,lastRun=0;
  function newer(a,b){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const p=x[i]||0,q=y[i]||0;if(p!==q)return p>q}return false}
