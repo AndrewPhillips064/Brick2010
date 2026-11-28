@@ -30,7 +30,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 <tr><td>H</td><td>Show or hide these instructions</td></tr>
 </table>
 <div class="go" id="go">PLAY</div>
-<div class="sm">Climb the coloured steps and watch your shadow. Press H any time.<br>version 0.14.4</div>
+<div class="sm">Climb the coloured steps and watch your shadow. Press H any time.<br>version 0.14.5</div>
 </div></div>
 <script>
 "use strict";
@@ -75,7 +75,8 @@ uniform vec3 col;uniform sampler2D tex;uniform sampler2D faceTex;uniform float s
 const vec3 L0=vec3(-0.4458,0.8256,0.3382);
 const vec3 L1=vec3(0.5164,-0.5164,-0.6770);
 float unp(vec4 c){return dot(c.rgb,vec3(1.,1./255.,1./65025.));}
-float tx(vec2 uv,float z){vec4 c=texture2D(smap,uv);if(c.a<.5)return 0.;return z>unp(c)+shBias?1.:0.;}
+float gB;
+float tx(vec2 uv,float z){vec4 c=texture2D(smap,uv);if(c.a<.5)return 0.;return z>unp(c)+gB?1.:0.;}
 float bil(vec2 uv,float z){vec2 f=uv*SZ-.5,i=floor(f),w=f-i;vec2 b=(i+.5)/SZ;float e=1./SZ;
  return mix(mix(tx(b,z),tx(b+vec2(e,0.),z),w.x),mix(tx(b+vec2(0.,e),z),tx(b+vec2(e,e),z),w.x),w.y);}
 float shadowAt(vec2 uv,float z){float e=2.2/SZ;return (bil(uv+vec2(-e,-e),z)+bil(uv+vec2(e,-e),z)+bil(uv+vec2(-e,e),z)+bil(uv+vec2(e,e),z)+bil(uv,z)*2.)*.1428571;}
@@ -85,7 +86,8 @@ void main(){vec3 N=normalize(vn);
  vec3 base=mix(col,t.rgb,t.a*vtop*studs);
  if(faceOn>0.5&&vloc.z<0.){vec4 f=texture2D(faceTex,vec2(0.5-vloc.x/1.2,0.5-vloc.y/1.2));base=mix(base,f.rgb,f.a);}
  vec3 c=base*d;
- if(shadowOn>.5&&vls.x>0.&&vls.x<1.&&vls.y>0.&&vls.y<1.){float sh=shadowAt(vls.xy,vls.z);
+ if(shadowOn>.5&&vls.x>0.&&vls.x<1.&&vls.y>0.&&vls.y<1.){gB=shBias+selfSh*.02*(1.-clamp(dot(N,vec3(-.4577,.8478,.2788))*3.,0.,1.));
+  float sh=shadowAt(vls.xy,vls.z);
   if(selfSh>.5){vec3 Nq=N;if(faceOn>.5){float a=atan(N.x,N.z),st=.62832;a=floor(a/st+.5)*st;float hl=length(N.xz);Nq=vec3(sin(a)*hl,N.y,cos(a)*hl);}
    sh=max(sh,step(dot(Nq,vec3(-.4577,.8478,.2788)),0.));sh=max(sh,camShade*step(.25,N.y));}
   c*=mix(vec3(1.),shTone,sh);}
@@ -459,7 +461,7 @@ requestAnimationFrame(loop);
 window.__game={pl,cam,world};
 
 // ---------- live auto-update: asks GitHub for the newest commit, then loads that exact commit (no CDN cache), swaps without relaunching ----------
-const VERSION='0.14.4';
+const VERSION='0.14.5';
 (function(){const REPO='AndrewPhillips064/Brick2010';
  let busy=false,bar=null,lastSha=null,lastRun=0;
  function newer(a,b){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const p=x[i]||0,q=y[i]||0;if(p!==q)return p>q}return false}
