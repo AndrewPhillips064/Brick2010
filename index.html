@@ -32,7 +32,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 <tr><td>H</td><td>Show or hide these instructions</td></tr>
 </table>
 <div class="go" id="go">PLAY</div>
-<div class="sm">Climb the coloured steps and watch your shadow. Press H any time.<br>version 0.10.5</div>
+<div class="sm">Climb the coloured steps and watch your shadow. Press H any time.<br>version 0.10.6</div>
 </div></div>
 <script>
 "use strict";
@@ -229,14 +229,14 @@ function update(dt){
  if(pl.mant){pl.vy=0;pl.onGround=false;pl.y=pl.mant.y;pl.z+=Math.min(8*dt,Math.max(0,pl.mant.z-pl.z));pl.moving=false;
   if(pl.mant.z-pl.z<.02){pl.mant=null;pl.onGround=true;pl.cd=.8}animate(dt);return}
  // truss climbing: touch the truss and press W / S
- const tr=TRUSS.find(t=>Math.abs(pl.x-t.x)<t.sx/2+1.1&&Math.abs(pl.z-t.z)<t.sz/2+1.1&&pl.y>t.y-t.sy/2-.3&&pl.y<t.y+t.sy/2+.05);
+ const tr=TRUSS.find(t=>Math.abs(pl.x-t.x)<t.sx/2+HX&&Math.abs(pl.z-t.z)<t.sz/2+HZ&&pl.y>t.y-t.sy/2-.3&&pl.y<t.y+t.sy/2+.05);
  pl.cd=Math.max(0,(pl.cd||0)-dt);
  // grab the truss only when walking toward it (or pressing up/down while already below its top), never right after leaving it
  let dd=0; // + = moving into the truss (climb up), - = moving away from it (climb down), like Roblox
  if(tr&&l>0){const c=Math.cos(cam.yaw),sn=Math.sin(cam.yaw),wx0=(mx/l)*c+(mz/l)*sn,wz0=-(mx/l)*sn+(mz/l)*c;
   dd=-(pl.z<tr.z?-1:1)*wz0} // + = moving toward the truss from whichever side you are on
  let up=dd>.3?1:dd<-.3?-1:0;
- if(tr&&!pl.climb&&pl.cd<=0&&dd>.3){pl.climb=true;pl.lockUp=pl.y>tr.y+tr.sy/2-.6} // grabbed from the top: must let go before going up
+ if(tr&&!pl.climb&&pl.cd<=0&&dd>.3&&(pl.y<tr.y+tr.sy/2-.3||pl.z<=tr.z+.6)){pl.climb=true;pl.lockUp=pl.y>tr.y+tr.sy/2-.6} // grabbed from the top: must let go before going up
  if(pl.climb&&!tr)pl.climb=false;
  if(pl.climb){
   if(keys.Space){pl.climb=false;pl.cd=.6;pl.vy=40;pl.z-=1.5;pl.onGround=false}
@@ -245,7 +245,7 @@ function update(dt){
    pl.y+=up*CLIMB*dt;pl.vy=0;pl.onGround=false;pl.climbMoving=up!==0;
    const sn=6*dt;pl.z+=Math.max(-sn,Math.min(sn,tr.z-tr.sz/2-.5-.1-pl.z));pl.x+=Math.max(-sn,Math.min(sn,tr.x-pl.x));
    let d=Math.atan2(-(tr.x-pl.x),-(tr.z-pl.z))-pl.yaw;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;pl.yaw+=d*Math.min(1,dt*14);
-   if(up<0&&pl.y<=.02){pl.climb=false;pl.y=0}
+   if(up<0&&pl.y<=.02){pl.climb=false;pl.y=0;pl.cd=.5;pl.z=tr.z-tr.sz/2-HZ-.15}
    if(up>0&&pl.y>=tr.y+tr.sy/2){pl.climb=false;pl.y=tr.y+tr.sy/2+.01;pl.vy=0;pl.cd=.8;pl.mant={z:tr.z+tr.sz/2+.5+.5,y:pl.y}}}
   animate(dt);return}
  pl.climbMoving=false;
@@ -397,7 +397,7 @@ requestAnimationFrame(loop);
 window.__game={pl,cam,world};
 
 // ---------- live auto-update: asks GitHub for the newest commit, then loads that exact commit (no CDN cache), swaps without relaunching ----------
-const VERSION='0.10.5';
+const VERSION='0.10.6';
 (function(){const REPO='AndrewPhillips064/Brick2010';
  let busy=false,bar=null,lastSha=null,lastRun=0;
  function newer(a,b){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const p=x[i]||0,q=y[i]||0;if(p!==q)return p>q}return false}
