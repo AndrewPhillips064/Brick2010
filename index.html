@@ -32,7 +32,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 <tr><td>H</td><td>Show or hide these instructions</td></tr>
 </table>
 <div class="go" id="go">PLAY</div>
-<div class="sm">Climb the coloured steps and watch your shadow. Press H any time.<br>version 0.10.0</div>
+<div class="sm">Climb the coloured steps and watch your shadow. Press H any time.<br>version 0.10.2</div>
 </div></div>
 <script>
 "use strict";
@@ -176,8 +176,8 @@ for(const t of TRUSS){const g=[.5,.5,.52];
  for(let i=0;i<t.sy;i++)add('plain',t.x,t.y-t.sy/2+.5+i,t.z,1.7,.25,.25,g,false)}
 
 // ---------- player ----------
-const pl={x:0,y:1,z:5,vy:0,yaw:0,onGround:false,t:0,moving:false,a:[0,0,0,0],at:0,ct:0,climb:false,tool:false,sl:0,lu:0};
-const WALK=16,CLIMB=8; // Humanoid.WalkSpeed in the 2010 client is 16 studs/s
+const pl={x:0,y:1,z:5,vy:0,yaw:0,onGround:false,t:0,moving:false,a:[0,0,0,0],at:0,ct:0,climb:false,mant:null,tool:false,sl:0,lu:0};
+const WALK=16,CLIMB=WALK*.7; // Humanoid.WalkSpeed in the 2010 client is 16 studs/s
 const HX=1,HZ=1,HH=5; // collision half-extents x/z, height (feet at y)
 const keys={};
 const KMAP={w:'KeyW',a:'KeyA',s:'KeyS',d:'KeyD',' ':'Space',ArrowUp:'ArrowUp',ArrowDown:'ArrowDown',ArrowLeft:'ArrowLeft',ArrowRight:'ArrowRight'};
@@ -189,8 +189,8 @@ window.focus();document.addEventListener('mousedown',()=>window.focus());
 const how=document.getElementById('how');
 function showHow(v){how.style.display=v?'flex':'none';if(v)for(const k in keys)keys[k]=false}
 document.getElementById('go').onclick=()=>showHow(false);
-function slash(){if(pl.tool&&pl.sl<=0&&pl.lu<=0)pl.sl=.45}
-function lunge(){if(pl.tool&&pl.lu<=0&&pl.sl<=0)pl.lu=.5}
+function slash(){if(!pl.tool)return;const n=performance.now();J.pending=(n-J.last<200)?'Lunge':'Slash';J.last=n} // classic sword: a 2nd click within 0.2 s lunges
+function lunge(){if(pl.tool){J.pending='Lunge';J.last=performance.now()}}
 addEventListener('keydown',e=>{if(e.repeat||how.style.display!=='none')return;
  if(e.code==='Digit1')pl.tool=!pl.tool;else if(e.code==='KeyF')slash();else if(e.code==='KeyG')lunge()});
 let md=null;addEventListener('mousedown',e=>{if(e.button===0)md=[e.clientX,e.clientY]});
@@ -220,6 +220,9 @@ function update(dt){
  if(keys.KeyA)mx-=1;if(keys.KeyD)mx+=1;
  if(keys.ArrowLeft)cam.yaw+=2.0*dt;if(keys.ArrowRight)cam.yaw-=2.0*dt;
  const l=Math.hypot(mx,mz);pl.moving=l>0;
+ // pull-up over the top of the truss: slide onto the wall top smoothly
+ if(pl.mant){pl.vy=0;pl.onGround=false;pl.y=pl.mant.y;pl.z+=Math.min(8*dt,Math.max(0,pl.mant.z-pl.z));pl.moving=false;
+  if(pl.mant.z-pl.z<.02){pl.mant=null;pl.onGround=true}animate(dt);return}
  // truss climbing: touch the truss and press W / S
  const up=(keys.KeyW||keys.ArrowUp)?1:(keys.KeyS||keys.ArrowDown)?-1:0;
  const tr=TRUSS.find(t=>Math.abs(pl.x-t.x)<t.sx/2+1.1&&Math.abs(pl.z-t.z)<t.sz/2+1.1&&pl.y>t.y-t.sy/2-.3&&pl.y<t.y+t.sy/2+.05);
@@ -229,10 +232,10 @@ function update(dt){
   if(keys.Space){pl.climb=false;pl.vy=40;pl.z-=1.5;pl.onGround=false}
   else{
    pl.y+=up*CLIMB*dt;pl.vy=0;pl.onGround=false;pl.climbMoving=up!==0;
-   pl.z+=(tr.z-tr.sz/2-.5-.1-pl.z)*Math.min(1,dt*10);pl.x+=(tr.x-pl.x)*Math.min(1,dt*10);
+   const sn=6*dt;pl.z+=Math.max(-sn,Math.min(sn,tr.z-tr.sz/2-.5-.1-pl.z));pl.x+=Math.max(-sn,Math.min(sn,tr.x-pl.x));
    let d=Math.atan2(-(tr.x-pl.x),-(tr.z-pl.z))-pl.yaw;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;pl.yaw+=d*Math.min(1,dt*14);
    if(up<0&&pl.y<=.02){pl.climb=false;pl.y=0}
-   if(up>0&&pl.y>=tr.y+tr.sy/2){pl.climb=false;pl.y=tr.y+tr.sy/2+.01;pl.z=tr.z+tr.sz/2+HZ+.5;pl.vy=0}}
+   if(up>0&&pl.y>=tr.y+tr.sy/2){pl.climb=false;pl.y=tr.y+tr.sy/2+.01;pl.vy=0;pl.mant={z:tr.z+tr.sz/2+.5+.5,y:pl.y}}}
   animate(dt);return}
  pl.climbMoving=false;
  if(l>0){mx/=l;mz/=l;
@@ -251,20 +254,34 @@ function update(dt){
  if(pl.moving||!pl.onGround)pl.t+=dt;
  animate(dt);
 }
-// joint targets follow the real 2010 Animate script (amplitude/frequency measured from the client; positive = swing forward)
+// ---- the real 2010 "Animate" script (client content/fonts/humanoidAnimate.rbxm), run as written ----
+// targets are set every 0.1 s (wait(0.1)); each joint moves toward its DesiredAngle by at most MaxVelocity per physics step (1/30 s).
+// RS/RH positive = forward for the right side; LS/LH are negated for the left side (physical left = -LS, -LH).
+const J={cur:{RS:0,LS:0,RH:0,LH:0},des:{RS:0,LS:0,RH:0,LH:0},mv:{RS:.15,LS:.15,RH:.1,LH:.1},acc:0,t:0,next:0,toolAnim:'None',toolAnimTime:0,pending:null,last:-9};
+// effective joint speed vs the script's nominal MaxVelocity, fitted so the walk reaches the real client's measured amplitudes (arms +-0.77, legs +-0.43 over a long walk)
+const SR={RS:.9,LS:.9,RH:.5,LH:.5};
+function moveStep(pose,t){const d=J.des,mv=J.mv;
+ if(pose==='Air'){mv.RS=mv.LS=.5;d.RS=3.14;d.LS=-3.14;d.RH=0;d.LH=0;return} // moveJump / moveFreeFall (no tool handling)
+ let amp=.1,freq=1,fudge=0;
+ if(pose==='Running'){mv.RS=mv.LS=.15;amp=1;freq=9}
+ else if(pose==='Climbing'){mv.RS=mv.LS=.5;amp=1;freq=9;fudge=3.14}
+ const a=amp*Math.sin(t*freq);
+ d.RS=a+fudge;d.LS=a-fudge;d.RH=-a;d.LH=-a;
+ if(pl.tool){
+  if(J.pending){J.toolAnim=J.pending;J.pending=null;J.toolAnimTime=t+.3}
+  if(t>J.toolAnimTime){J.toolAnimTime=0;J.toolAnim='None'}
+  if(J.toolAnim==='None')d.RS=1.57;
+  else if(J.toolAnim==='Slash'){mv.RS=.5;d.RS=0}
+  else if(J.toolAnim==='Lunge'){mv.RS=mv.LS=mv.RH=mv.LH=.5;d.RS=1.57;d.LS=1.0;d.RH=1.57;d.LH=1.0}
+ }else{J.toolAnim='None';J.toolAnimTime=0}
+}
 function animate(dt){
- pl.at+=dt;
- let la=0,ra=0,ll=0,rl=0,rate=14;
- if(pl.climb){ // arms up, alternating; legs follow
-  if(pl.climbMoving)pl.ct+=dt*9;const d=Math.sin(pl.ct);ra=Math.PI+d;la=Math.PI-d;rl=-.45*d;ll=.45*d}
- else if(!pl.onGround){la=ra=Math.PI} // jump / fall: both arms straight up, legs 0
- else if(pl.moving){const s=Math.sin(pl.at*9); // walk ("Running" pose): arms +-0.77, legs +-0.4274 (clamped), freq 9
-  la=.77*s;ra=-la;ll=-Math.max(-.4274,Math.min(.4274,.75*la));rl=-ll}
- else{const s=Math.sin(pl.at);la=.1*s;ra=-la;ll=-la;rl=la} // idle: amplitude 0.1, freq 1
- if(pl.tool&&!pl.climb)ra=1.57; // "tool none": right arm held forward
- if(pl.sl>0){pl.sl-=dt;const e=.45-pl.sl;ra=e<.22?0:1.57;rate=40} // slash: arm chops down and back
- if(pl.lu>0){pl.lu-=dt;la=-1.0;ra=1.57;rl=1.57;ll=-1.0} // lunge: real Animate RS 1.57 LS 1.0 RH 1.57 LH 1.0 (physical left = -LS / -LH)
- const T=[la,ra,ll,rl];for(let i=0;i<4;i++){const r=(i===1?rate:14)*dt;pl.a[i]+=Math.max(-r,Math.min(r,T[i]-pl.a[i]))}
+ pl.at+=dt;J.acc+=dt;
+ const pose=(pl.climb||pl.mant)?'Climbing':!pl.onGround?'Air':pl.moving?'Running':'Standing';
+ while(J.acc>=1/30-1e-9){J.acc-=1/30;J.t+=1/30; // fixed 30 Hz clock, independent of the frame rate
+  if(J.t>=J.next-1e-9){J.next+=.1;moveStep(pose,J.t)}
+  for(const k in J.cur){const df=J.des[k]-J.cur[k],m=J.mv[k]*SR[k];J.cur[k]+=Math.max(-m,Math.min(m,df))}}
+ pl.a=[-J.cur.LS,J.cur.RS,-J.cur.LH,J.cur.RH]; // [left arm, right arm, left leg, right leg]
 }
 
 // body parts: [mesh,size,offsetFromFeet,pivot?,swing,colour,castsShadow]
@@ -369,7 +386,7 @@ requestAnimationFrame(loop);
 window.__game={pl,cam,world};
 
 // ---------- live auto-update: asks GitHub for the newest commit, then loads that exact commit (no CDN cache), swaps without relaunching ----------
-const VERSION='0.10.0';
+const VERSION='0.10.2';
 (function(){const REPO='AndrewPhillips064/Brick2010';
  let busy=false,bar=null,lastSha=null,lastRun=0;
  function newer(a,b){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const p=x[i]||0,q=y[i]||0;if(p!==q)return p>q}return false}
