@@ -20,16 +20,19 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 <canvas id="c"></canvas>
 <div id="how"><div class="card"><h1>BRICK 2010</h1>
 <table>
-<tr><td>W A S D</td><td>Walk (or Up / Down arrows for forward and back)</td></tr>
+<tr><td>W A S D</td><td>Walk / run (WalkSpeed 16 like the real 2010 client). Up / Down arrows also work</td></tr>
 <tr><td>Space</td><td>Jump</td></tr>
 <tr><td>Drag mouse</td><td>Look around (right-drag like Roblox, or left-drag)</td></tr>
 <tr><td>Left / Right arrows</td><td>Turn the camera</td></tr>
 <tr><td>Mouse wheel</td><td>Zoom in and out; zoom all the way in for first person</td></tr>
 <tr><td>Shift</td><td>Shift lock (camera over your shoulder, avatar faces where you look)</td></tr>
+<tr><td>W / S at the truss</td><td>Climb up / down the truss by the white wall (Space jumps off)</td></tr>
+<tr><td>1</td><td>Equip or put away the sword (tool pose)</td></tr>
+<tr><td>Click or F / G</td><td>Slash / lunge with the sword</td></tr>
 <tr><td>H</td><td>Show or hide these instructions</td></tr>
 </table>
 <div class="go" id="go">PLAY</div>
-<div class="sm">Climb the coloured steps and watch your shadow. Press H any time.<br>version 0.9.10</div>
+<div class="sm">Climb the coloured steps and watch your shadow. Press H any time.<br>version 0.10.0</div>
 </div></div>
 <script>
 "use strict";
@@ -125,7 +128,7 @@ function head(seg=40,arc=3){const R=.6,H=.6,rt=.28,rb=.28,v=[],i=[];
    for(const q of [A,B])v.push(q[0]*c,q[1],q[0]*s,q[2]*c,q[3],q[2]*s,0,0,0)}
   for(let k=0;k<seg;k++){const o=base+k*2;i.push(o,o+1,o+3,o,o+3,o+2)}}
  return mesh(v,i)}
-const MESH={box:box(),cyl:cyl(),sphere:sphere(),torso:realMesh(REAL.torso),limb:realMesh(REAL.limb),head:head()};
+const MESH={plain:box(),box:box(),cyl:cyl(),sphere:sphere(),torso:realMesh(REAL.torso),limb:realMesh(REAL.limb),head:head()};
 
 // ---------- stud texture ----------
 const tex=gl.createTexture();
@@ -166,8 +169,15 @@ add('sphere',-16,3,10,6,6,6,C.red);
 add('cyl',-26,3,8,6,6,6,C.green);
 add('cyl',14,1.5,18,10,3,10,C.stone);
 
+// truss (climbable) on the front of the white wall; rails + rungs are non-solid
+const TRUSS=[{x:26,y:3,z:12.5,sx:2,sy:6,sz:1}];
+for(const t of TRUSS){const g=[.5,.5,.52];
+ add('plain',t.x-.85,t.y,t.z,.3,t.sy,.3,g,false);add('plain',t.x+.85,t.y,t.z,.3,t.sy,.3,g,false);
+ for(let i=0;i<t.sy;i++)add('plain',t.x,t.y-t.sy/2+.5+i,t.z,1.7,.25,.25,g,false)}
+
 // ---------- player ----------
-const pl={x:0,y:1,z:5,vy:0,yaw:0,onGround:false,t:0,moving:false};
+const pl={x:0,y:1,z:5,vy:0,yaw:0,onGround:false,t:0,moving:false,a:[0,0,0,0],at:0,ct:0,climb:false,tool:false,sl:0,lu:0};
+const WALK=16,CLIMB=8; // Humanoid.WalkSpeed in the 2010 client is 16 studs/s
 const HX=1,HZ=1,HH=5; // collision half-extents x/z, height (feet at y)
 const keys={};
 const KMAP={w:'KeyW',a:'KeyA',s:'KeyS',d:'KeyD',' ':'Space',ArrowUp:'ArrowUp',ArrowDown:'ArrowDown',ArrowLeft:'ArrowLeft',ArrowRight:'ArrowRight'};
@@ -179,6 +189,12 @@ window.focus();document.addEventListener('mousedown',()=>window.focus());
 const how=document.getElementById('how');
 function showHow(v){how.style.display=v?'flex':'none';if(v)for(const k in keys)keys[k]=false}
 document.getElementById('go').onclick=()=>showHow(false);
+function slash(){if(pl.tool&&pl.sl<=0&&pl.lu<=0)pl.sl=.45}
+function lunge(){if(pl.tool&&pl.lu<=0&&pl.sl<=0)pl.lu=.5}
+addEventListener('keydown',e=>{if(e.repeat||how.style.display!=='none')return;
+ if(e.code==='Digit1')pl.tool=!pl.tool;else if(e.code==='KeyF')slash();else if(e.code==='KeyG')lunge()});
+let md=null;addEventListener('mousedown',e=>{if(e.button===0)md=[e.clientX,e.clientY]});
+addEventListener('mouseup',e=>{if(e.button===0&&md&&pl.tool&&how.style.display==='none'&&Math.hypot(e.clientX-md[0],e.clientY-md[1])<5)slash();md=null});
 addEventListener('keydown',e=>{if(e.code==='KeyH'&&!e.repeat)showHow(how.style.display==='none')});
 const cam={yaw:0,pitch:.32,dist:16,target:16,eff:16,shift:false};
 let rdrag=false,ldrag=false,locked=false;
@@ -204,10 +220,25 @@ function update(dt){
  if(keys.KeyA)mx-=1;if(keys.KeyD)mx+=1;
  if(keys.ArrowLeft)cam.yaw+=2.0*dt;if(keys.ArrowRight)cam.yaw-=2.0*dt;
  const l=Math.hypot(mx,mz);pl.moving=l>0;
+ // truss climbing: touch the truss and press W / S
+ const up=(keys.KeyW||keys.ArrowUp)?1:(keys.KeyS||keys.ArrowDown)?-1:0;
+ const tr=TRUSS.find(t=>Math.abs(pl.x-t.x)<t.sx/2+1.1&&Math.abs(pl.z-t.z)<t.sz/2+1.1&&pl.y>t.y-t.sy/2-.3&&pl.y<t.y+t.sy/2+.05);
+ if(tr&&up&&!pl.climb)pl.climb=true;
+ if(pl.climb&&!tr)pl.climb=false;
+ if(pl.climb){
+  if(keys.Space){pl.climb=false;pl.vy=40;pl.z-=1.5;pl.onGround=false}
+  else{
+   pl.y+=up*CLIMB*dt;pl.vy=0;pl.onGround=false;pl.climbMoving=up!==0;
+   pl.z+=(tr.z-tr.sz/2-.5-.1-pl.z)*Math.min(1,dt*10);pl.x+=(tr.x-pl.x)*Math.min(1,dt*10);
+   let d=Math.atan2(-(tr.x-pl.x),-(tr.z-pl.z))-pl.yaw;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;pl.yaw+=d*Math.min(1,dt*14);
+   if(up<0&&pl.y<=.02){pl.climb=false;pl.y=0}
+   if(up>0&&pl.y>=tr.y+tr.sy/2){pl.climb=false;pl.y=tr.y+tr.sy/2+.01;pl.z=tr.z+tr.sz/2+HZ+.5;pl.vy=0}}
+  animate(dt);return}
+ pl.climbMoving=false;
  if(l>0){mx/=l;mz/=l;
   const s=Math.sin(cam.yaw),c=Math.cos(cam.yaw);
   const wx=mx*c+mz*s,wz=-mx*s+mz*c; // camera-relative
-  const sp=16;let nx=pl.x+wx*sp*dt,nz=pl.z+wz*sp*dt;
+  const sp=WALK;let nx=pl.x+wx*sp*dt,nz=pl.z+wz*sp*dt;
   if(!world.some(o=>overlap(o,nx,pl.y,pl.z)))pl.x=nx;
   if(!world.some(o=>overlap(o,pl.x,pl.y,nz)))pl.z=nz;
   const target=cam.shift?cam.yaw:Math.atan2(wx,wz)+Math.PI;let d=target-pl.yaw;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;pl.yaw+=d*Math.min(1,dt*14)}
@@ -218,11 +249,26 @@ function update(dt){
  if(hit){if(pl.vy>0&&pl.y+HH<=hit.y-hit.sy/2+.05){ny=hit.y-hit.sy/2-HH}else{ny=hit.y+hit.sy/2;pl.onGround=true}pl.vy=0}
  pl.y=ny;if(pl.y<-100){pl.x=0;pl.y=3;pl.z=5;pl.vy=0}
  if(pl.moving||!pl.onGround)pl.t+=dt;
+ animate(dt);
+}
+// joint targets follow the real 2010 Animate script (amplitude/frequency measured from the client; positive = swing forward)
+function animate(dt){
+ pl.at+=dt;
+ let la=0,ra=0,ll=0,rl=0,rate=14;
+ if(pl.climb){ // arms up, alternating; legs follow
+  if(pl.climbMoving)pl.ct+=dt*9;const d=Math.sin(pl.ct);ra=Math.PI+d;la=Math.PI-d;rl=-.45*d;ll=.45*d}
+ else if(!pl.onGround){la=ra=Math.PI} // jump / fall: both arms straight up, legs 0
+ else if(pl.moving){const s=Math.sin(pl.at*9); // walk ("Running" pose): arms +-0.77, legs +-0.4274 (clamped), freq 9
+  la=.77*s;ra=-la;ll=-Math.max(-.4274,Math.min(.4274,.75*la));rl=-ll}
+ else{const s=Math.sin(pl.at);la=.1*s;ra=-la;ll=-la;rl=la} // idle: amplitude 0.1, freq 1
+ if(pl.tool&&!pl.climb)ra=1.57; // "tool none": right arm held forward
+ if(pl.sl>0){pl.sl-=dt;const e=.45-pl.sl;ra=e<.22?0:1.57;rate=40} // slash: arm chops down and back
+ if(pl.lu>0){pl.lu-=dt;la=-1.0;ra=1.57;rl=1.57;ll=-1.0} // lunge: real Animate RS 1.57 LS 1.0 RH 1.57 LH 1.0 (physical left = -LS / -LH)
+ const T=[la,ra,ll,rl];for(let i=0;i<4;i++){const r=(i===1?rate:14)*dt;pl.a[i]+=Math.max(-r,Math.min(r,T[i]-pl.a[i]))}
 }
 
 // body parts: [mesh,size,offsetFromFeet,pivot?,swing,colour,castsShadow]
 function bodyParts(){
- const sw=pl.moving&&pl.onGround?Math.sin(pl.t*9)*.9:0,air=!pl.onGround;
  const root=M.mul(M.T(pl.x,pl.y,pl.z),M.RY(pl.yaw));
  const P=[];
  const part=(k,sx,sy,sz,x,y,z,c,sh=true,pivot=null,ang=0)=>{
@@ -231,10 +277,14 @@ function bodyParts(){
   P.push({k,m,sx,sy,sz,c,sh})};
  part('torso',1,1,1,0,3,0,C.torso);
  part('head',1,1,1,0,4.45,0,C.skin);
- part('limb',1,1,1,-1.5,3,0,C.skin,true,[-1.5,4,0],air?Math.PI:sw);
- part('limb',1,1,1,1.5,3,0,C.skin,true,[1.5,4,0],air?Math.PI:-sw);
- part('limb',1,1,1,-.5,1,0,C.legs,true,[-.5,2,0],-sw);
- part('limb',1,1,1,.5,1,0,C.legs,true,[.5,2,0],sw);
+ part('limb',1,1,1,-1.5,3,0,C.skin,true,[-1.5,3.5,0],pl.a[0]);
+ part('limb',1,1,1,1.5,3,0,C.skin,true,[1.5,3.5,0],pl.a[1]);
+ part('limb',1,1,1,-.5,1,0,C.legs,true,[-.5,2,0],pl.a[2]);
+ part('limb',1,1,1,.5,1,0,C.legs,true,[.5,2,0],pl.a[3]);
+ if(pl.tool){const S=[.78,.8,.84],B=[.42,.27,.12],ar=pl.a[1],pv=[1.5,3.5,0]; // classic sword held in the right hand
+  part('plain',.2,.5,3.4,1.5,2.1,-2.1,S,true,pv,ar);
+  part('plain',.3,1.5,.35,1.5,2.1,-.55,B,true,pv,ar);
+  part('plain',.3,.3,1,1.5,2.1,.05,B,true,pv,ar)}
  return P}
 
 // ---------- render ----------
@@ -319,7 +369,7 @@ requestAnimationFrame(loop);
 window.__game={pl,cam,world};
 
 // ---------- live auto-update: asks GitHub for the newest commit, then loads that exact commit (no CDN cache), swaps without relaunching ----------
-const VERSION='0.9.10';
+const VERSION='0.10.0';
 (function(){const REPO='AndrewPhillips064/Brick2010';
  let busy=false,bar=null,lastSha=null,lastRun=0;
  function newer(a,b){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const p=x[i]||0,q=y[i]||0;if(p!==q)return p>q}return false}
