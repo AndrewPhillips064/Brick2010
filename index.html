@@ -29,7 +29,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 <tr><td>H</td><td>Show or hide these instructions</td></tr>
 </table>
 <div class="go" id="go">PLAY</div>
-<div class="sm">Climb the coloured steps and watch your shadow. Press H any time.<br>version 0.6</div>
+<div class="sm">Climb the coloured steps and watch your shadow. Press H any time.<br>version 0.7</div>
 </div></div>
 <script>
 "use strict";
@@ -68,9 +68,9 @@ const vec3 L0=vec3(-0.4458,0.8256,0.3382);
 const vec3 L1=vec3(0.5164,-0.5164,-0.6770);
 void main(){vec3 N=normalize(vn);
  float d=max(dot(N,L0),0.)*0.62+clamp(dot(N,L1),0.,1.)*0.22+0.42;
- float t=texture2D(tex,vuv).r;
- float s=mix(1.,t,vtop*studs);
- gl_FragColor=vec4(col*d*s,1.);}`);
+ vec4 t=texture2D(tex,vuv*.5);
+ vec3 base=mix(col,t.rgb,t.a*vtop*studs);
+ gl_FragColor=vec4(base*d,1.);}`);
 const PS=prog(`
 attribute vec3 p;
 uniform mat4 vp,model;uniform float planeY;
@@ -122,14 +122,16 @@ const MESH={box:box(),cyl:cyl(),sphere:sphere(),torso:realMesh(REAL.torso),limb:
 
 // ---------- stud texture ----------
 const tex=gl.createTexture();
-(function(){const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d');
- g.fillStyle='#e8e8e8';g.fillRect(0,0,64,64);
- g.fillStyle='#b8b8b8';g.beginPath();g.arc(33,34,17,0,7);g.fill();
- g.fillStyle='#ffffff';g.beginPath();g.arc(31,31,15,0,7);g.fill();
- g.fillStyle='#f2f2f2';g.beginPath();g.arc(31,31,11,0,7);g.fill();
- gl.bindTexture(gl.TEXTURE_2D,tex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,c);
+// real 2010 client stud texture: first tile of content/textures/surfacesAlpha.png (2x2 studs per tile, RGBA emboss)
+gl.bindTexture(gl.TEXTURE_2D,tex);
+gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([0,0,0,0]));
+(function(){const im=new Image();im.onload=()=>{
+ gl.bindTexture(gl.TEXTURE_2D,tex);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
+ gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,im);
  gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
- gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.REPEAT)})();
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.REPEAT)};
+ im.src="data:image/png;base64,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"})();
 
 // ---------- world ----------
 const C={grey:[.64,.64,.65],red:[.77,.16,.11],blue:[.05,.41,.67],yellow:[.96,.8,.19],green:[.3,.59,.31],white:[.95,.95,.95],orange:[.85,.52,.25],stone:[.4,.45,.5],skin:[.96,.8,.19],torso:[.05,.41,.67],legs:[.64,.74,.28],black:[.05,.05,.05]};
