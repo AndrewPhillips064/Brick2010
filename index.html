@@ -30,7 +30,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 <tr><td>H</td><td>Show or hide these instructions</td></tr>
 </table>
 <div class="go" id="go">PLAY</div>
-<div class="sm">Climb the coloured steps and watch your shadow. Press H any time.<br>version 0.14.10</div>
+<div class="sm">Climb the coloured steps and watch your shadow. Press H any time.<br>version 0.14.11</div>
 </div></div>
 <script>
 "use strict";
@@ -399,7 +399,7 @@ function drawMesh(prg,mesh,model,size){gl.uniformMatrix4fv(gl.getUniformLocation
  if(prg===P)gl.uniform3f(gl.getUniformLocation(prg,'size'),size[0],size[1],size[2]);
  bindMesh(mesh,prg);gl.drawElements(gl.TRIANGLES,mesh.n,gl.UNSIGNED_SHORT,0)}
 let STUD_ROT=[-1,0,0,-1];
-function drawLit(o,model,recv=true){gl.uniform1f(gl.getUniformLocation(P,'shadowOn'),1);gl.uniform1f(gl.getUniformLocation(P,'shBias'),recv?.0006:.0035);gl.uniform1f(gl.getUniformLocation(P,'camShade'),((window.__cam[0]-pl.x)*-.4577+(window.__cam[2]-pl.z)*.2788)<0?1:0);gl.uniform1f(gl.getUniformLocation(P,'selfSh'),recv?0:1);gl.uniform3fv(gl.getUniformLocation(P,'col'),o.c);
+function drawLit(o,model,recv=true){gl.uniform1f(gl.getUniformLocation(P,'shadowOn'),1);gl.uniform1f(gl.getUniformLocation(P,'shBias'),recv?.0006:.0012);gl.uniform1f(gl.getUniformLocation(P,'camShade'),((window.__cam[0]-pl.x)*-.4577+(window.__cam[2]-pl.z)*.2788)<0?1:0);gl.uniform1f(gl.getUniformLocation(P,'selfSh'),recv?0:1);gl.uniform3fv(gl.getUniformLocation(P,'col'),o.c);
  gl.uniform1f(gl.getUniformLocation(P,'studs'),(o.k==='box'||o.k==='torso'||o.k==='limb')?1:0);
  gl.uniform1f(gl.getUniformLocation(P,'faceOn'),o.k==='head'?1:0);
  gl.uniform4fv(gl.getUniformLocation(P,'srot'),(o.k==='torso'||o.k==='limb')?STUD_ROT:[1,0,0,1]);
@@ -462,7 +462,7 @@ requestAnimationFrame(loop);
 window.__game={pl,cam,world};
 
 // ---------- live auto-update: asks GitHub for the newest commit, then loads that exact commit (no CDN cache), swaps without relaunching ----------
-const VERSION='0.14.10';
+const VERSION='0.14.11';
 (function(){const REPO='AndrewPhillips064/Brick2010';
  let busy=false,bar=null,lastSha=null,lastRun=0;
  function newer(a,b){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const p=x[i]||0,q=y[i]||0;if(p!==q)return p>q}return false}
