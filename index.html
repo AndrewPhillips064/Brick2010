@@ -32,7 +32,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 <tr><td>H</td><td>Show or hide these instructions</td></tr>
 </table>
 <div class="go" id="go">PLAY</div>
-<div class="sm">Climb the coloured steps and watch your shadow. Press H any time.<br>version 0.10.6</div>
+<div class="sm">Climb the coloured steps and watch your shadow. Press H any time.<br>version 0.11.0</div>
 </div></div>
 <script>
 "use strict";
@@ -129,6 +129,28 @@ function head(seg=40,arc=3){const R=.6,H=.6,rt=.28,rb=.28,v=[],i=[];
    for(const q of [A,B])v.push(q[0]*c,q[1],q[0]*s,q[2]*c,q[3],q[2]*s,0,0,0)}
   for(let k=0;k<seg;k++){const o=base+k*2;i.push(o,o+1,o+3,o,o+3,o+2)}}
  return mesh(v,i)}
+// beveled brick: real-size mesh (b = 0.065 stud chamfer like the 2010 torso mesh); built in world units so chamfer normals stay correct
+const BEV={};
+function bevBox(sx,sy,sz,b=.065){const key=sx+'|'+sy+'|'+sz;if(BEV[key])return BEV[key];
+ b=Math.min(b,sx/2-.001,sy/2-.001,sz/2-.001);const h=[sx/2,sy/2,sz/2],v=[],i=[];
+ const uvf=(q)=>[q[0]/sx+.5,q[2]/sz+.5];
+ const quad=(P,n,tp)=>{const o=v.length/9;for(const q of P){const u=uvf(q);v.push(q[0],q[1],q[2],n[0],n[1],n[2],u[0],u[1],tp)}i.push(o,o+1,o+2,o,o+2,o+3)};
+ const nrm=(a)=>{const l=Math.hypot(...a);return a.map(x=>x/l)};
+ // corner of face along axis a with sign sa, tangents (t1,t2) signs
+ const pt=(c)=>c; 
+ // 6 faces
+ for(let a=0;a<3;a++)for(const sa of[-1,1]){const t=[0,1,2].filter(x=>x!==a),n=[0,0,0];n[a]=sa;
+  const mk=(s1,s2)=>{const q=[0,0,0];q[a]=sa*h[a];q[t[0]]=s1*(h[t[0]]-b);q[t[1]]=s2*(h[t[1]]-b);return q};
+  quad([mk(-1,-1),mk(1,-1),mk(1,1),mk(-1,1)],n,(a===1&&sa===1)?1:0)}
+ // 12 edge strips (between faces on axes a<c)
+ for(let a=0;a<3;a++)for(let c=a+1;c<3;c++)for(const sa of[-1,1])for(const sc of[-1,1]){const d=3-a-c,n=[0,0,0];n[a]=sa;n[c]=sc;
+  const mk=(onA,sd)=>{const q=[0,0,0];if(onA){q[a]=sa*h[a];q[c]=sc*(h[c]-b)}else{q[a]=sa*(h[a]-b);q[c]=sc*h[c]}q[d]=sd*(h[d]-b);return q};
+  quad([mk(true,-1),mk(true,1),mk(false,1),mk(false,-1)],nrm(n),0)}
+ // 8 corner triangles
+ for(const sx_ of[-1,1])for(const sy_ of[-1,1])for(const sz_ of[-1,1]){const S=[sx_,sy_,sz_],n=nrm(S);
+  const mk=(a)=>{const q=[S[0]*(h[0]-b),S[1]*(h[1]-b),S[2]*(h[2]-b)];q[a]=S[a]*h[a];return q};
+  const o=v.length/9;for(const a of[0,1,2]){const q=mk(a),u=uvf(q);v.push(q[0],q[1],q[2],n[0],n[1],n[2],u[0],u[1],0)}i.push(o,o+1,o+2)}
+ return BEV[key]=mesh(v,i)}
 const MESH={plain:box(),box:box(),cyl:cyl(),sphere:sphere(),torso:realMesh(REAL.torso),limb:realMesh(REAL.limb),head:head()};
 
 // ---------- stud texture ----------
@@ -328,6 +350,8 @@ function drawLit(o,model){gl.uniform3fv(gl.getUniformLocation(P,'col'),o.c);
  gl.uniform1f(gl.getUniformLocation(P,'studs'),(o.k==='box'||o.k==='torso'||o.k==='limb')?1:0);
  gl.uniform1f(gl.getUniformLocation(P,'faceOn'),o.k==='head'?1:0);
  gl.uniform4fv(gl.getUniformLocation(P,'srot'),(o.k==='torso'||o.k==='limb')?STUD_ROT:[1,0,0,1]);
+ if(o.k==='box'&&!o.nb&&o.sx<400){gl.uniformMatrix4fv(gl.getUniformLocation(P,'model'),false,model);gl.uniform3f(gl.getUniformLocation(P,'size'),o.sx,o.sy,o.sz);
+  const bm=bevBox(o.sx,o.sy,o.sz);bindMesh(bm,P);gl.drawElements(gl.TRIANGLES,bm.n,gl.UNSIGNED_SHORT,0);return}
  drawMesh(P,MESH[o.k],model,[o.sx,o.sy,o.sz])}
 
 function resize(){const d=Math.min(devicePixelRatio||1,2);const w=innerWidth*d|0,h=innerHeight*d|0;if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}gl.viewport(0,0,cv.width,cv.height)}
@@ -397,7 +421,7 @@ requestAnimationFrame(loop);
 window.__game={pl,cam,world};
 
 // ---------- live auto-update: asks GitHub for the newest commit, then loads that exact commit (no CDN cache), swaps without relaunching ----------
-const VERSION='0.10.6';
+const VERSION='0.11.0';
 (function(){const REPO='AndrewPhillips064/Brick2010';
  let busy=false,bar=null,lastSha=null,lastRun=0;
  function newer(a,b){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const p=x[i]||0,q=y[i]||0;if(p!==q)return p>q}return false}
