@@ -18,7 +18,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 <body>
 <div id="sky"></div>
 <canvas id="c"></canvas>
-<div id="help">WASD / Up-Down: move &nbsp; Left-Right: turn camera &nbsp; Space: jump &nbsp; Right-drag: look &nbsp; Wheel: zoom &nbsp; Shift: shift lock</div>
+<div id="help">WASD / Up-Down: move &nbsp; Left-Right: turn camera &nbsp; Space: jump &nbsp; Drag mouse: look &nbsp; Wheel: zoom &nbsp; Shift: shift lock</div>
 <div id="plist"><div class="h">Player List</div><div class="n">Player</div></div>
 <div id="bar"><i></i><b>HEALTH</b></div>
 <div id="leave" onclick="location.reload()">&#9664; Leave</div>
@@ -140,17 +140,21 @@ add('cyl',14,1.5,18,10,3,10,C.stone);
 const pl={x:0,y:1,z:5,vy:0,yaw:0,onGround:false,t:0,moving:false};
 const HX=1,HZ=1,HH=5; // collision half-extents x/z, height (feet at y)
 const keys={};
-addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='Space')e.preventDefault()});
-addEventListener('keyup',e=>keys[e.code]=false);
+const KMAP={w:'KeyW',a:'KeyA',s:'KeyS',d:'KeyD',' ':'Space',ArrowUp:'ArrowUp',ArrowDown:'ArrowDown',ArrowLeft:'ArrowLeft',ArrowRight:'ArrowRight'};
+function kc(e){return e.code&&e.code!=='Unidentified'?e.code:(KMAP[e.key]||KMAP[(e.key||'').toLowerCase()]||e.key)}
+addEventListener('keydown',e=>{keys[kc(e)]=true;if(kc(e)==='Space'||kc(e).startsWith('Arrow'))e.preventDefault()});
+addEventListener('keyup',e=>keys[kc(e)]=false);
+addEventListener('blur',()=>{for(const k in keys)keys[k]=false});
+window.focus();document.addEventListener('mousedown',()=>window.focus());
 const cam={yaw:0,pitch:.32,dist:16,target:16,eff:16,shift:false};
-let rdrag=false,locked=false;
+let rdrag=false,ldrag=false,locked=false;
 function wantLock(){return rdrag||cam.shift||cam.target<1.5}
 function syncLock(){try{if(wantLock()&&!document.pointerLockElement)cv.requestPointerLock&&cv.requestPointerLock();else if(!wantLock()&&document.pointerLockElement)document.exitPointerLock()}catch(e){}}
-cv.addEventListener('mousedown',e=>{if(e.button===2){rdrag=true;syncLock()}else if(e.button===0&&cam.target<1.5)syncLock()});
-addEventListener('mouseup',e=>{if(e.button===2){rdrag=false;syncLock()}});
+cv.addEventListener('mousedown',e=>{if(e.button===2){rdrag=true;syncLock()}else if(e.button===0){if(cam.target<1.5)syncLock();else ldrag=true}});
+addEventListener('mouseup',e=>{if(e.button===2){rdrag=false;syncLock()}if(e.button===0)ldrag=false});
 document.addEventListener('pointerlockchange',()=>{locked=!!document.pointerLockElement});
 addEventListener('mousemove',e=>{
- if(!(rdrag||locked&&wantLock()))return;
+ if(!(rdrag||ldrag||locked&&wantLock()))return;
  const dx=e.movementX||0,dy=e.movementY||0;
  cam.yaw-=dx*.0055;cam.pitch=Math.max(-1.38,Math.min(1.38,cam.pitch+dy*.0055))});
 addEventListener('wheel',e=>{
@@ -177,7 +181,7 @@ function update(dt){
  if(keys.Space&&pl.onGround){pl.vy=52;pl.onGround=false}
  pl.vy-=196.2*dt;let ny=pl.y+pl.vy*dt;pl.onGround=false;
  const hit=world.find(o=>overlap(o,pl.x,ny,pl.z));
- if(hit){if(pl.vy<0){ny=hit.y+hit.sy/2;pl.onGround=true}else ny=hit.y-hit.sy/2-HH;pl.vy=0}
+ if(hit){if(pl.vy>0&&pl.y+HH<=hit.y-hit.sy/2+.05){ny=hit.y-hit.sy/2-HH}else{ny=hit.y+hit.sy/2;pl.onGround=true}pl.vy=0}
  pl.y=ny;if(pl.y<-100){pl.x=0;pl.y=3;pl.z=5;pl.vy=0}
  if(pl.moving||!pl.onGround)pl.t+=dt;
 }
@@ -275,7 +279,7 @@ function frame(){
  gl.disable(gl.STENCIL_TEST);gl.disable(gl.POLYGON_OFFSET_FILL);gl.colorMask(true,true,true,true);
 }
 let last=performance.now();
-function loop(now){const dt=Math.min(.05,(now-last)/1000);last=now;update(dt);frame();requestAnimationFrame(loop)}
+function loop(now){const dt=Math.max(0,Math.min(.05,(now-last)/1000));last=now;update(dt);frame();requestAnimationFrame(loop)}
 requestAnimationFrame(loop);
 window.__game={pl,cam,world};
 </script></body></html>
