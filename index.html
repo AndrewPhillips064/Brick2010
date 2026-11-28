@@ -32,7 +32,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 <tr><td>H</td><td>Show or hide these instructions</td></tr>
 </table>
 <div class="go" id="go">PLAY</div>
-<div class="sm">Climb the coloured steps and watch your shadow. Press H any time.<br>version 0.11.0</div>
+<div class="sm">Climb the coloured steps and watch your shadow. Press H any time.<br>version 0.12.0</div>
 </div></div>
 <script>
 "use strict";
@@ -50,6 +50,7 @@ const M={
  RZ(a){const m=M.id(),c=Math.cos(a),s=Math.sin(a);m[0]=c;m[1]=s;m[4]=-s;m[5]=c;return m},
  RY(a){const m=M.id(),c=Math.cos(a),s=Math.sin(a);m[0]=c;m[2]=-s;m[8]=s;m[10]=c;return m},
  persp(f,a,n,fa){const t=1/Math.tan(f/2),m=new Float32Array(16);m[0]=t/a;m[5]=t;m[10]=(fa+n)/(n-fa);m[11]=-1;m[14]=2*fa*n/(n-fa);return m},
+ ortho(l,r,b,t,n,f){const m=new Float32Array(16);m[0]=2/(r-l);m[5]=2/(t-b);m[10]=-2/(f-n);m[12]=-(r+l)/(r-l);m[13]=-(t+b)/(t-b);m[14]=-(f+n)/(f-n);m[15]=1;return m},
  look(e,t,u){let zx=e[0]-t[0],zy=e[1]-t[1],zz=e[2]-t[2];let l=Math.hypot(zx,zy,zz);zx/=l;zy/=l;zz/=l;
   let xx=u[1]*zz-u[2]*zy,xy=u[2]*zx-u[0]*zz,xz=u[0]*zy-u[1]*zx;l=Math.hypot(xx,xy,xz);xx/=l;xy/=l;xz/=l;
   const yx=zy*xz-zz*xy,yy=zz*xx-zx*xz,yz=zx*xy-zy*xx;
@@ -62,28 +63,48 @@ function prog(v,f){const p=gl.createProgram();gl.attachShader(p,sh(gl.VERTEX_SHA
 // 2010-style lighting: diffuse = colour * (max(N.L0,0)*lamp0 + sat(N.L1)*lamp1 + ambient)
 const P=prog(`
 attribute vec3 p;attribute vec3 n;attribute vec2 uv;attribute float top;
-uniform mat4 vp,model;uniform vec3 size;
-varying vec3 vn;varying vec2 vuv;varying float vtop;varying vec3 vloc,vwld;
-void main(){vec4 w=model*vec4(p,1.);gl_Position=vp*w;vn=mat3(model)*n;vuv=uv*size.xz;vtop=top;vloc=p;vwld=w.xyz;}`,
-`precision mediump float;
-varying vec3 vn;varying vec2 vuv;varying float vtop;varying vec3 vloc,vwld;
+uniform mat4 vp,model,lvp;uniform vec3 size;
+varying vec3 vn;varying vec2 vuv;varying float vtop;varying vec3 vloc,vwld;varying vec3 vls;
+void main(){vec4 w=model*vec4(p,1.);gl_Position=vp*w;vec4 q=lvp*w;vls=q.xyz*.5+.5;vn=mat3(model)*n;vuv=uv*size.xz;vtop=top;vloc=p;vwld=w.xyz;}`,
+`#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+varying vec3 vn;varying vec2 vuv;varying float vtop;varying vec3 vloc,vwld;varying vec3 vls;
+uniform sampler2D smap;uniform float shadowOn;uniform float shTone;
 uniform vec3 col;uniform sampler2D tex;uniform sampler2D faceTex;uniform float studs;uniform vec4 srot;uniform float faceOn;uniform vec3 eye;
 const vec3 L0=vec3(-0.4458,0.8256,0.3382);
 const vec3 L1=vec3(0.5164,-0.5164,-0.6770);
+float unp(vec4 c){return dot(c.rgb,vec3(1.,1./255.,1./65025.));}
+float shadowAt(vec2 uv,float z){vec4 c=texture2D(smap,uv);if(c.a<.5)return 0.;return z>unp(c)+.0006?1.:0.;}
 void main(){vec3 N=normalize(vn);
  float d=max(dot(N,L0),0.)*0.62+clamp(dot(N,L1),0.,1.)*0.22+0.42;
  vec4 t=texture2D(tex,vec2(srot.x*vuv.x+srot.y*vuv.y,srot.z*vuv.x+srot.w*vuv.y)*.5);
  vec3 base=mix(col,t.rgb,t.a*vtop*studs);
  if(faceOn>0.5&&vloc.z<0.){vec4 f=texture2D(faceTex,vec2(0.5-vloc.x/1.2,0.5-vloc.y/1.2));base=mix(base,f.rgb,f.a);}
  vec3 c=base*d;
+ if(shadowOn>.5&&vls.x>0.&&vls.x<1.&&vls.y>0.&&vls.y<1.){const float e=.5/1024.;
+  float sh=(shadowAt(vls.xy+vec2(-e,-e),vls.z)+shadowAt(vls.xy+vec2(e,-e),vls.z)+shadowAt(vls.xy+vec2(-e,e),vls.z)+shadowAt(vls.xy+vec2(e,e),vls.z))*.25;
+  c*=mix(1.,shTone,sh);}
  if(faceOn>0.5){vec3 V=normalize(eye-vwld);vec3 H=normalize(L0+V);c+=vec3(pow(max(dot(N,H),0.),30.)*0.35);}
  gl_FragColor=vec4(c,1.);}`);
-const PS=prog(`
-attribute vec3 p;
-uniform mat4 vp,model;uniform float planeY;
-void main(){vec4 w=model*vec4(p,1.);float h=max(w.y-planeY,0.);
- gl_Position=vp*vec4(w.x+0.54*h,planeY+0.01,w.z-0.329*h,1.);}`,
-`precision mediump float;uniform float a;void main(){gl_FragColor=vec4(0.,0.,0.,a);}`);
+// shadow-map pass: avatar only, packed depth from the sun
+const PD=prog(`attribute vec3 p;uniform mat4 vp,model;void main(){gl_Position=vp*model*vec4(p,1.);}`,
+`#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+void main(){float z=gl_FragCoord.z;vec3 e=vec3(z,fract(z*255.),fract(z*65025.));e.x-=e.y/255.;e.y-=e.z/255.;gl_FragColor=vec4(e,1.);}`);
+const SMS=1024,smTex=gl.createTexture(),smFB=gl.createFramebuffer(),smDB=gl.createRenderbuffer();
+gl.bindTexture(gl.TEXTURE_2D,smTex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,SMS,SMS,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+gl.bindRenderbuffer(gl.RENDERBUFFER,smDB);gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT16,SMS,SMS);
+gl.bindFramebuffer(gl.FRAMEBUFFER,smFB);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,smTex,0);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,smDB);
+gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+const SUN=[.54,-1,-.329]; // measured direction of the real client's character shadow (per stud of height: +.54 x, -.329 z)
 
 // ---------- meshes ----------
 function mesh(v,idx){const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(v),gl.STATIC_DRAW);
@@ -346,7 +367,7 @@ function drawMesh(prg,mesh,model,size){gl.uniformMatrix4fv(gl.getUniformLocation
  if(prg===P)gl.uniform3f(gl.getUniformLocation(prg,'size'),size[0],size[1],size[2]);
  bindMesh(mesh,prg);gl.drawElements(gl.TRIANGLES,mesh.n,gl.UNSIGNED_SHORT,0)}
 let STUD_ROT=[-1,0,0,-1];
-function drawLit(o,model){gl.uniform3fv(gl.getUniformLocation(P,'col'),o.c);
+function drawLit(o,model,recv=true){gl.uniform1f(gl.getUniformLocation(P,'shadowOn'),recv?1:0);gl.uniform3fv(gl.getUniformLocation(P,'col'),o.c);
  gl.uniform1f(gl.getUniformLocation(P,'studs'),(o.k==='box'||o.k==='torso'||o.k==='limb')?1:0);
  gl.uniform1f(gl.getUniformLocation(P,'faceOn'),o.k==='head'?1:0);
  gl.uniform4fv(gl.getUniformLocation(P,'srot'),(o.k==='torso'||o.k==='limb')?STUD_ROT:[1,0,0,1]);
@@ -384,36 +405,23 @@ function frame(){
  const look=fp?[tx-dir[0]*10,ty+.1-dir[1]*10,tz-dir[2]*10]:[fx,fy,fz];
  window.__hideChar=fp;
  const vp=M.mul(M.persp(1.22,cv.width/cv.height,.25,1500),M.look(ce,look,[0,1,0]));
+ const parts=bodyParts();
+ { // shadow map: avatar silhouette + depth seen from the sun (orthographic, 16 studs wide, follows the avatar)
+  const cx=pl.x,cy=pl.y+2.5,cz=pl.z,L=Math.hypot(...SUN),dv=SUN.map(x=>x/L);
+  const lvp=M.mul(M.ortho(-8,8,-8,8,1,70),M.look([cx-dv[0]*35,cy-dv[1]*35,cz-dv[2]*35],[cx,cy,cz],[0,1,0]));
+  gl.bindFramebuffer(gl.FRAMEBUFFER,smFB);gl.viewport(0,0,SMS,SMS);gl.clearColor(1,1,1,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.disable(gl.BLEND);gl.useProgram(PD);gl.uniformMatrix4fv(gl.getUniformLocation(PD,'vp'),false,lvp);
+  for(const q of parts)if(q.sh)drawMesh(PD,MESH[q.k],q.m,[q.sx,q.sy,q.sz]);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,cv.width,cv.height);gl.clearColor(0,0,0,0);
+  window.__lvp=lvp}
  gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);
- gl.useProgram(P);gl.uniformMatrix4fv(gl.getUniformLocation(P,'vp'),false,vp);
+ gl.useProgram(P);gl.uniformMatrix4fv(gl.getUniformLocation(P,'lvp'),false,window.__lvp);gl.uniform1f(gl.getUniformLocation(P,'shTone'),.70);
+ gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,smTex);gl.uniform1i(gl.getUniformLocation(P,'smap'),2);gl.activeTexture(gl.TEXTURE0);gl.uniformMatrix4fv(gl.getUniformLocation(P,'vp'),false,vp);
  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex);gl.uniform1i(gl.getUniformLocation(P,'tex'),0);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,faceTex);gl.uniform1i(gl.getUniformLocation(P,'faceTex'),1);gl.activeTexture(gl.TEXTURE0);gl.uniform3f(gl.getUniformLocation(P,'eye'),ce[0],ce[1],ce[2]);
  for(const o of world){let m=M.T(o.x,o.y,o.z);if(o.rz)m=M.mul(m,M.RZ(o.rz));if(o.rx)m=M.mul(m,M.RX(o.rx));drawLit(o,m)}
- const parts=bodyParts();
- if(!window.__hideChar)for(const q of parts)drawLit({k:q.k,sx:q.sx,sy:q.sy,sz:q.sz,c:q.c},q.m);
+ if(!window.__hideChar)for(const q of parts)drawLit({k:q.k,sx:q.sx,sy:q.sy,sz:q.sz,c:q.c},q.m,false);
 
- // shadow: character silhouette along the sun, onto every top surface below the avatar (one flat tone, no overlap darkening)
- gl.disable(gl.CULL_FACE);gl.enable(gl.STENCIL_TEST);gl.enable(gl.POLYGON_OFFSET_FILL);
- const feet=pl.y;
- for(const o of world){
-  if(o.k!=='box'||o.sy<=0)continue;const top=o.y+o.sy/2;
-  if(top>feet+HH)continue;
-  if(Math.abs(o.x-pl.x)>o.sx/2+8||Math.abs(o.z-pl.z)>o.sz/2+8)continue;
-  // 1) mark this surface's visible top face in the stencil
-  gl.clear(gl.STENCIL_BUFFER_BIT);
-  gl.useProgram(P);gl.uniformMatrix4fv(gl.getUniformLocation(P,'vp'),false,vp);
-  gl.colorMask(false,false,false,false);gl.depthMask(false);gl.polygonOffset(-1,-1);
-  gl.stencilFunc(gl.ALWAYS,1,1);gl.stencilOp(gl.KEEP,gl.KEEP,gl.REPLACE);
-  gl.uniform3fv(gl.getUniformLocation(P,'col'),o.c);gl.uniform1f(gl.getUniformLocation(P,'studs'),0);
-  drawMesh(P,MESH.box,M.T(o.x,o.y,o.z),[o.sx,o.sy,o.sz]);
-  // 2) draw the projected silhouette only inside that mark
-  gl.colorMask(true,true,true,true);gl.polygonOffset(-3,-3);
-  gl.stencilFunc(gl.EQUAL,1,1);gl.stencilOp(gl.KEEP,gl.KEEP,gl.ZERO);
-  gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ZERO,gl.ONE);
-  gl.useProgram(PS);gl.uniformMatrix4fv(gl.getUniformLocation(PS,'vp'),false,vp);
-  gl.uniform1f(gl.getUniformLocation(PS,'planeY'),top);gl.uniform1f(gl.getUniformLocation(PS,'a'),.45);
-  for(const q of parts)if(q.sh)drawMesh(PS,MESH[q.k],q.m,[q.sx,q.sy,q.sz]);
-  gl.disable(gl.BLEND);gl.depthMask(true)}
- gl.disable(gl.STENCIL_TEST);gl.disable(gl.POLYGON_OFFSET_FILL);gl.colorMask(true,true,true,true);
+
 }
 let last=performance.now();
 function loop(now){const dt=Math.max(0,Math.min(.05,(now-last)/1000));last=now;update(dt);frame();requestAnimationFrame(loop)}
@@ -421,7 +429,7 @@ requestAnimationFrame(loop);
 window.__game={pl,cam,world};
 
 // ---------- live auto-update: asks GitHub for the newest commit, then loads that exact commit (no CDN cache), swaps without relaunching ----------
-const VERSION='0.11.0';
+const VERSION='0.12.0';
 (function(){const REPO='AndrewPhillips064/Brick2010';
  let busy=false,bar=null,lastSha=null,lastRun=0;
  function newer(a,b){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const p=x[i]||0,q=y[i]||0;if(p!==q)return p>q}return false}
