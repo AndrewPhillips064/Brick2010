@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Brick 2010</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#5d8fd0;font-family:Verdana,Arial,sans-serif;user-select:none}
+#sky{position:fixed;inset:0;background:linear-gradient(#3f78c8 0%,#7eaee0 45%,#d6e6f3 62%,#d6e6f3 100%)}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+#plist{position:fixed;top:8px;right:8px;width:150px;background:rgba(0,0,0,.35);color:#fff;font-size:14px}
+#plist .h{padding:3px 8px;font-weight:bold;font-size:16px}
+#plist .n{padding:2px 8px;color:#6f8cff;font-size:15px}
+#bar{position:fixed;left:50%;bottom:6px;width:200px;margin-left:-100px;height:14px;background:#1a1a1a;border:2px solid #000;box-sizing:content-box}
+#bar i{display:block;height:100%;background:linear-gradient(#5bd24b,#2c8a22);width:100%}
+#bar b{position:absolute;inset:0;color:#fff;font:bold 9px/14px Verdana;text-align:center;letter-spacing:1px}
+#leave{position:fixed;left:0;bottom:0;padding:9px 22px 6px 14px;background:rgba(20,20,20,.85);color:#fff;font:bold 14px Verdana;border-top-right-radius:22px;cursor:pointer}
+#help{position:fixed;left:8px;top:8px;color:#fff;font-size:12px;background:rgba(0,0,0,.3);padding:4px 8px}
+</style></head>
+<body>
+<div id="sky"></div>
+<canvas id="c"></canvas>
+<div id="help">WASD / Up-Down: move &nbsp; Left-Right: turn camera &nbsp; Space: jump &nbsp; Right-drag: look &nbsp; Wheel: zoom &nbsp; Shift: shift lock</div>
+<div id="plist"><div class="h">Player List</div><div class="n">Player</div></div>
+<div id="bar"><i></i><b>HEALTH</b></div>
+<div id="leave" onclick="location.reload()">&#9664; Leave</div>
+<script>
+"use strict";
+const cv=document.getElementById('c');
+const gl=cv.getContext('webgl',{alpha:true,antialias:true,stencil:true,premultipliedAlpha:true});
+if(!gl){document.body.textContent='WebGL is not available.';throw 0}
+
+// ---------- math (column-major) ----------
+const M={
+ id(){return new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1])},
+ mul(a,b){const o=new Float32Array(16);for(let c=0;c<4;c++)for(let r=0;r<4;r++){let s=0;for(let k=0;k<4;k++)s+=a[k*4+r]*b[c*4+k];o[c*4+r]=s}return o},
+ T(x,y,z){const m=M.id();m[12]=x;m[13]=y;m[14]=z;return m},
+ S(x,y,z){const m=M.id();m[0]=x;m[5]=y;m[10]=z;return m},
+ RX(a){const m=M.id(),c=Math.cos(a),s=Math.sin(a);m[5]=c;m[6]=s;m[9]=-s;m[10]=c;return m},
+ RY(a){const m=M.id(),c=Math.cos(a),s=Math.sin(a);m[0]=c;m[2]=-s;m[8]=s;m[10]=c;return m},
+ persp(f,a,n,fa){const t=1/Math.tan(f/2),m=new Float32Array(16);m[0]=t/a;m[5]=t;m[10]=(fa+n)/(n-fa);m[11]=-1;m[14]=2*fa*n/(n-fa);return m},
+ look(e,t,u){let zx=e[0]-t[0],zy=e[1]-t[1],zz=e[2]-t[2];let l=Math.hypot(zx,zy,zz);zx/=l;zy/=l;zz/=l;
+  let xx=u[1]*zz-u[2]*zy,xy=u[2]*zx-u[0]*zz,xz=u[0]*zy-u[1]*zx;l=Math.hypot(xx,xy,xz);xx/=l;xy/=l;xz/=l;
+  const yx=zy*xz-zz*xy,yy=zz*xx-zx*xz,yz=zx*xy-zy*xx;
+  return new Float32Array([xx,yx,zx,0,xy,yy,zy,0,xz,yz,zz,0,-(xx*e[0]+xy*e[1]+xz*e[2]),-(yx*e[0]+yy*e[1]+yz*e[2]),-(zx*e[0]+zy*e[1]+zz*e[2]),1])}
+};
+
+// ---------- shaders ----------
+function sh(t,s){const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw gl.getShaderInfoLog(o);return o}
+function prog(v,f){const p=gl.createProgram();gl.attachShader(p,sh(gl.VERTEX_SHADER,v));gl.attachShader(p,sh(gl.FRAGMENT_SHADER,f));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw gl.getProgramInfoLog(p);return p}
+// 2010-style lighting: diffuse = colour * (max(N.L0,0)*lamp0 + sat(N.L1)*lamp1 + ambient)
+const P=prog(`
+attribute vec3 p;attribute vec3 n;attribute vec2 uv;attribute float top;
+uniform mat4 vp,model;uniform vec3 size;
+varying vec3 vn;varying vec2 vuv;varying float vtop;
+void main(){vec4 w=model*vec4(p,1.);gl_Position=vp*w;vn=mat3(model)*n;vuv=uv*size.xz;vtop=top;}`,
+`precision mediump float;
+varying vec3 vn;varying vec2 vuv;varying float vtop;
+uniform vec3 col;uniform sampler2D tex;uniform float studs;
+const vec3 L0=vec3(-0.4458,0.8256,0.3382);
+const vec3 L1=vec3(0.5164,-0.5164,-0.6770);
+void main(){vec3 N=normalize(vn);
+ float d=max(dot(N,L0),0.)*0.62+clamp(dot(N,L1),0.,1.)*0.22+0.42;
+ float t=texture2D(tex,vuv).r;
+ float s=mix(1.,t,vtop*studs);
+ gl_FragColor=vec4(col*d*s,1.);}`);
+const PS=prog(`
+attribute vec3 p;
+uniform mat4 vp,model;uniform float planeY;
+void main(){vec4 w=model*vec4(p,1.);float h=max(w.y-planeY,0.);
+ gl_Position=vp*vec4(w.x+0.54*h,planeY+0.01,w.z-0.329*h,1.);}`,
+`precision mediump float;uniform float a;void main(){gl_FragColor=vec4(0.,0.,0.,a);}`);
+
+// ---------- meshes ----------
+function mesh(v,idx){const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(v),gl.STATIC_DRAW);
+ const ib=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array(idx),gl.STATIC_DRAW);return{b,ib,n:idx.length}}
+// vertex: p3 n3 uv2 top1 = 9 floats
+function box(){const v=[],i=[];
+ const F=[[[0,1,0],[[-.5,.5,-.5],[.5,.5,-.5],[.5,.5,.5],[-.5,.5,.5]],1],
+  [[0,-1,0],[[-.5,-.5,.5],[.5,-.5,.5],[.5,-.5,-.5],[-.5,-.5,-.5]],0],
+  [[0,0,1],[[-.5,-.5,.5],[-.5,.5,.5],[.5,.5,.5],[.5,-.5,.5]],0],
+  [[0,0,-1],[[.5,-.5,-.5],[.5,.5,-.5],[-.5,.5,-.5],[-.5,-.5,-.5]],0],
+  [[1,0,0],[[.5,-.5,.5],[.5,.5,.5],[.5,.5,-.5],[.5,-.5,-.5]],0],
+  [[-1,0,0],[[-.5,-.5,-.5],[-.5,.5,-.5],[-.5,.5,.5],[-.5,-.5,.5]],0]];
+ const uvs=[[0,0],[1,0],[1,1],[0,1]];
+ F.forEach(([nn,ps,tp],f)=>{ps.forEach((q,k)=>v.push(...q,...nn,...uvs[k],tp));const o=f*4;i.push(o,o+1,o+2,o,o+2,o+3)});
+ return mesh(v,i)}
+function cyl(seg=28){const v=[],i=[];
+ for(let k=0;k<=seg;k++){const a=k/seg*Math.PI*2,x=Math.cos(a)*.5,z=Math.sin(a)*.5;
+  v.push(x,-.5,z,x*2,0,z*2,0,0,0, x,.5,z,x*2,0,z*2,0,1,0)}
+ for(let k=0;k<seg;k++){const o=k*2;i.push(o,o+1,o+3,o,o+3,o+2)}
+ let base=v.length/9;v.push(0,.5,0,0,1,0,.5,.5,1);for(let k=0;k<=seg;k++){const a=k/seg*Math.PI*2;v.push(Math.cos(a)*.5,.5,Math.sin(a)*.5,0,1,0,0,0,1)}
+ for(let k=0;k<seg;k++)i.push(base,base+1+k+1,base+1+k);
+ base=v.length/9;v.push(0,-.5,0,0,-1,0,.5,.5,0);for(let k=0;k<=seg;k++){const a=k/seg*Math.PI*2;v.push(Math.cos(a)*.5,-.5,Math.sin(a)*.5,0,-1,0,0,0,0)}
+ for(let k=0;k<seg;k++)i.push(base,base+1+k,base+1+k+1);
+ return mesh(v,i)}
+function sphere(la=18,lo=28){const v=[],i=[];
+ for(let a=0;a<=la;a++){const t=a/la*Math.PI;for(let b=0;b<=lo;b++){const u=b/lo*Math.PI*2;
+  const x=Math.sin(t)*Math.cos(u),y=Math.cos(t),z=Math.sin(t)*Math.sin(u);v.push(x*.5,y*.5,z*.5,x,y,z,0,0,0)}}
+ for(let a=0;a<la;a++)for(let b=0;b<lo;b++){const o=a*(lo+1)+b;i.push(o,o+lo+1,o+1,o+1,o+lo+1,o+lo+2)}
+ return mesh(v,i)}
+const MESH={box:box(),cyl:cyl(),sphere:sphere()};
+
+// ---------- stud texture ----------
+const tex=gl.createTexture();
+(function(){const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d');
+ g.fillStyle='#e8e8e8';g.fillRect(0,0,64,64);
+ g.fillStyle='#b8b8b8';g.beginPath();g.arc(33,34,17,0,7);g.fill();
+ g.fillStyle='#ffffff';g.beginPath();g.arc(31,31,15,0,7);g.fill();
+ g.fillStyle='#f2f2f2';g.beginPath();g.arc(31,31,11,0,7);g.fill();
+ gl.bindTexture(gl.TEXTURE_2D,tex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,c);
+ gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.REPEAT)})();
+
+// ---------- world ----------
+const C={grey:[.64,.64,.65],red:[.77,.16,.11],blue:[.05,.41,.67],yellow:[.96,.8,.19],green:[.3,.59,.31],white:[.95,.95,.95],orange:[.85,.52,.25],stone:[.4,.45,.5],skin:[.96,.8,.19],torso:[.05,.41,.67],legs:[.64,.74,.28],black:[.05,.05,.05]};
+const world=[]; // {k:'box'|'cyl'|'sphere',x,y,z,sx,sy,sz,c,solid}
+function add(k,x,y,z,sx,sy,sz,c,solid=true){world.push({k,x,y,z,sx,sy,sz,c,solid})}
+add('box',0,-.5,0,512,1,512,C.grey);           // baseplate (top y=0)
+add('box',0,.5,0,12,1,12,C.grey);              // spawn pad
+for(let i=0;i<5;i++)add('box',18+i*4,.5+i*1,-8,4,1+i*2,6,[C.red,C.orange,C.yellow,C.green,C.blue][i]);
+add('box',-20,2,-14,8,4,8,C.blue);
+add('box',-8,1,-22,3,2,14,C.yellow);
+add('box',26,3,14,10,6,2,C.white);
+add('sphere',-16,3,10,6,6,6,C.red);
+add('cyl',-26,3,8,6,6,6,C.green);
+add('cyl',14,1.5,18,10,3,10,C.stone);
+
+// ---------- player ----------
+const pl={x:0,y:1,z:5,vy:0,yaw:0,onGround:false,t:0,moving:false};
+const HX=1,HZ=1,HH=5; // collision half-extents x/z, height (feet at y)
+const keys={};
+addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='Space')e.preventDefault()});
+addEventListener('keyup',e=>keys[e.code]=false);
+const cam={yaw:0,pitch:.32,dist:16,target:16,eff:16,shift:false};
+let rdrag=false,locked=false;
+function wantLock(){return rdrag||cam.shift||cam.target<1.5}
+function syncLock(){try{if(wantLock()&&!document.pointerLockElement)cv.requestPointerLock&&cv.requestPointerLock();else if(!wantLock()&&document.pointerLockElement)document.exitPointerLock()}catch(e){}}
+cv.addEventListener('mousedown',e=>{if(e.button===2){rdrag=true;syncLock()}else if(e.button===0&&cam.target<1.5)syncLock()});
+addEventListener('mouseup',e=>{if(e.button===2){rdrag=false;syncLock()}});
+document.addEventListener('pointerlockchange',()=>{locked=!!document.pointerLockElement});
+addEventListener('mousemove',e=>{
+ if(!(rdrag||locked&&wantLock()))return;
+ const dx=e.movementX||0,dy=e.movementY||0;
+ cam.yaw-=dx*.0055;cam.pitch=Math.max(-1.38,Math.min(1.38,cam.pitch+dy*.0055))});
+addEventListener('wheel',e=>{
+ const d=Math.sign(e.deltaY)*Math.min(Math.abs(e.deltaY),120)/120;
+ cam.target=Math.max(.5,Math.min(128,cam.target<1.5&&d>0?4:cam.target*(1+d*.18)));
+ if(cam.target<1.5)cam.target=.5;syncLock()},{passive:true});
+addEventListener('keydown',e=>{if((e.code==='ShiftLeft'||e.code==='ShiftRight')&&!e.repeat){cam.shift=!cam.shift;syncLock()}});
+cv.addEventListener('contextmenu',e=>e.preventDefault());
+function overlap(o,x,y,z){return o.solid&&Math.abs(x-o.x)<o.sx/2+HX&&Math.abs(z-o.z)<o.sz/2+HZ&&y<o.y+o.sy/2&&y+HH>o.y-o.sy/2}
+function update(dt){
+ let mx=0,mz=0;
+ if(keys.KeyW||keys.ArrowUp)mz-=1;if(keys.KeyS||keys.ArrowDown)mz+=1;
+ if(keys.KeyA)mx-=1;if(keys.KeyD)mx+=1;
+ if(keys.ArrowLeft)cam.yaw+=2.0*dt;if(keys.ArrowRight)cam.yaw-=2.0*dt;
+ const l=Math.hypot(mx,mz);pl.moving=l>0;
+ if(l>0){mx/=l;mz/=l;
+  const s=Math.sin(cam.yaw),c=Math.cos(cam.yaw);
+  const wx=mx*c+mz*s,wz=-mx*s+mz*c; // camera-relative
+  const sp=16;let nx=pl.x+wx*sp*dt,nz=pl.z+wz*sp*dt;
+  if(!world.some(o=>overlap(o,nx,pl.y,pl.z)))pl.x=nx;
+  if(!world.some(o=>overlap(o,pl.x,pl.y,nz)))pl.z=nz;
+  const target=cam.shift?cam.yaw:Math.atan2(wx,wz)+Math.PI;let d=target-pl.yaw;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;pl.yaw+=d*Math.min(1,dt*14)}
+ if(cam.shift&&!pl.moving){let d=cam.yaw-pl.yaw;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;pl.yaw+=d*Math.min(1,dt*14)}
+ if(keys.Space&&pl.onGround){pl.vy=52;pl.onGround=false}
+ pl.vy-=196.2*dt;let ny=pl.y+pl.vy*dt;pl.onGround=false;
+ const hit=world.find(o=>overlap(o,pl.x,ny,pl.z));
+ if(hit){if(pl.vy<0){ny=hit.y+hit.sy/2;pl.onGround=true}else ny=hit.y-hit.sy/2-HH;pl.vy=0}
+ pl.y=ny;if(pl.y<-100){pl.x=0;pl.y=3;pl.z=5;pl.vy=0}
+ if(pl.moving||!pl.onGround)pl.t+=dt;
+}
+
+// body parts: [mesh,size,offsetFromFeet,pivot?,swing,colour,castsShadow]
+function bodyParts(){
+ const sw=pl.moving&&pl.onGround?Math.sin(pl.t*9)*.9:0,air=!pl.onGround;
+ const root=M.mul(M.T(pl.x,pl.y,pl.z),M.RY(pl.yaw));
+ const P=[];
+ const part=(k,sx,sy,sz,x,y,z,c,sh=true,pivot=null,ang=0)=>{
+  let m=M.mul(root,M.T(x,y,z));
+  if(pivot){m=M.mul(root,M.mul(M.T(pivot[0],pivot[1],pivot[2]),M.mul(M.RX(ang),M.T(x-pivot[0],y-pivot[1],z-pivot[2]))))}
+  P.push({k,m,sx,sy,sz,c,sh})};
+ part('box',2,2,1,0,3,0,C.torso);
+ part('cyl',2,1,1,0,4.5,0,C.skin);
+ part('box',.16,.22,.05,-.3,4.6,-.5,C.black,false);part('box',.16,.22,.05,.3,4.6,-.5,C.black,false);
+ part('box',.7,.12,.05,0,4.2,-.5,C.black,false);
+ part('box',1,2,1,-1.5,3,0,C.skin,true,[-1.5,4,0],air?Math.PI:sw);
+ part('box',1,2,1,1.5,3,0,C.skin,true,[1.5,4,0],air?Math.PI:-sw);
+ part('box',1,2,1,-.5,1,0,C.legs,true,[-.5,2,0],-sw);
+ part('box',1,2,1,.5,1,0,C.legs,true,[.5,2,0],sw);
+ return P}
+
+// ---------- render ----------
+function bindMesh(m,prg){gl.bindBuffer(gl.ARRAY_BUFFER,m.b);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.ib);
+ const loc=(n)=>gl.getAttribLocation(prg,n);
+ const p=loc('p');gl.enableVertexAttribArray(p);gl.vertexAttribPointer(p,3,gl.FLOAT,false,36,0);
+ for(const[n,sz,off] of [['n',3,12],['uv',2,24],['top',1,32]]){const a=loc(n);if(a>=0){gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,sz,gl.FLOAT,false,36,off)}}}
+function drawMesh(prg,mesh,model,size){gl.uniformMatrix4fv(gl.getUniformLocation(prg,'model'),false,M.mul(model,M.S(size[0],size[1],size[2])));
+ if(prg===P)gl.uniform3f(gl.getUniformLocation(prg,'size'),size[0],size[1],size[2]);
+ bindMesh(mesh,prg);gl.drawElements(gl.TRIANGLES,mesh.n,gl.UNSIGNED_SHORT,0)}
+function drawLit(o,model){gl.uniform3fv(gl.getUniformLocation(P,'col'),o.c);
+ gl.uniform1f(gl.getUniformLocation(P,'studs'),o.k==='box'?1:0);
+ drawMesh(P,MESH[o.k],model,[o.sx,o.sy,o.sz])}
+
+function resize(){const d=Math.min(devicePixelRatio||1,2);const w=innerWidth*d|0,h=innerHeight*d|0;if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}gl.viewport(0,0,cv.width,cv.height)}
+function frame(){
+ resize();
+ gl.clearColor(0,0,0,0);gl.clearStencil(0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT|gl.STENCIL_BUFFER_BIT);
+ cam.dist+=(cam.target-cam.dist)*Math.min(1,.2);
+ const fp=cam.dist<1.5;
+ const tx=pl.x,ty=pl.y+4.5,tz=pl.z;
+ const sy=Math.sin(cam.yaw),cy=Math.cos(cam.yaw),sp=Math.sin(cam.pitch),cp=Math.cos(cam.pitch);
+ // look direction from camera to focus is -(sy*cp, sp, cy*cp)
+ const dir=[sy*cp,sp,cy*cp];
+ const rx=cy,rz=-sy; // camera right vector (horizontal)
+ let fx=tx,fy=ty,fz=tz;
+ if(cam.shift&&!fp){fx+=rx*1.75;fz+=rz*1.75;fy+=.5}
+ let d=cam.dist;
+ if(!fp){ // camera collision: pull the camera in when something is between it and the character
+  let best=d;
+  for(const o of world){
+   if(!o.solid||o.sy<=0)continue;
+   const mn=[o.x-o.sx/2-.3,o.y-o.sy/2-.3,o.z-o.sz/2-.3],mx2=[o.x+o.sx/2+.3,o.y+o.sy/2+.3,o.z+o.sz/2+.3];
+   const org=[fx,fy,fz];let t0=0,t1=best,ok=true;
+   for(let k=0;k<3;k++){const dk=dir[k];
+    if(Math.abs(dk)<1e-6){if(org[k]<mn[k]||org[k]>mx2[k]){ok=false;break}}
+    else{let a1=(mn[k]-org[k])/dk,a2=(mx2[k]-org[k])/dk;if(a1>a2)[a1,a2]=[a2,a1];t0=Math.max(t0,a1);t1=Math.min(t1,a2);if(t0>t1){ok=false;break}}}
+   if(ok&&t0>0.01&&t0<best)best=Math.max(.8,t0)}
+  // a camera inside the focus' own box (standing in a brick) is ignored by t0>0.01
+  cam.eff+=(best-cam.eff)*(best<cam.eff?1:.25);d=cam.eff}else cam.eff=cam.dist;
+ const ce=fp?[tx,ty+.1,tz]:[fx+dir[0]*d,fy+dir[1]*d,fz+dir[2]*d];
+ const look=fp?[tx-dir[0]*10,ty+.1-dir[1]*10,tz-dir[2]*10]:[fx,fy,fz];
+ window.__hideChar=fp;
+ const vp=M.mul(M.persp(1.22,cv.width/cv.height,.25,1500),M.look(ce,look,[0,1,0]));
+ gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);
+ gl.useProgram(P);gl.uniformMatrix4fv(gl.getUniformLocation(P,'vp'),false,vp);
+ gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex);gl.uniform1i(gl.getUniformLocation(P,'tex'),0);
+ for(const o of world)drawLit(o,M.T(o.x,o.y,o.z));
+ const parts=bodyParts();
+ if(!window.__hideChar)for(const q of parts)drawLit({k:q.k,sx:q.sx,sy:q.sy,sz:q.sz,c:q.c},q.m);
+
+ // shadow: character silhouette along the sun, onto every top surface below the avatar (one flat tone, no overlap darkening)
+ gl.disable(gl.CULL_FACE);gl.enable(gl.STENCIL_TEST);gl.enable(gl.POLYGON_OFFSET_FILL);
+ const feet=pl.y;
+ for(const o of world){
+  if(o.k!=='box'||o.sy<=0)continue;const top=o.y+o.sy/2;
+  if(top>feet+HH)continue;
+  if(Math.abs(o.x-pl.x)>o.sx/2+8||Math.abs(o.z-pl.z)>o.sz/2+8)continue;
+  // 1) mark this surface's visible top face in the stencil
+  gl.clear(gl.STENCIL_BUFFER_BIT);
+  gl.useProgram(P);gl.uniformMatrix4fv(gl.getUniformLocation(P,'vp'),false,vp);
+  gl.colorMask(false,false,false,false);gl.depthMask(false);gl.polygonOffset(-1,-1);
+  gl.stencilFunc(gl.ALWAYS,1,1);gl.stencilOp(gl.KEEP,gl.KEEP,gl.REPLACE);
+  gl.uniform3fv(gl.getUniformLocation(P,'col'),o.c);gl.uniform1f(gl.getUniformLocation(P,'studs'),0);
+  drawMesh(P,MESH.box,M.T(o.x,o.y,o.z),[o.sx,o.sy,o.sz]);
+  // 2) draw the projected silhouette only inside that mark
+  gl.colorMask(true,true,true,true);gl.polygonOffset(-3,-3);
+  gl.stencilFunc(gl.EQUAL,1,1);gl.stencilOp(gl.KEEP,gl.KEEP,gl.ZERO);
+  gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ZERO,gl.ONE);
+  gl.useProgram(PS);gl.uniformMatrix4fv(gl.getUniformLocation(PS,'vp'),false,vp);
+  gl.uniform1f(gl.getUniformLocation(PS,'planeY'),top);gl.uniform1f(gl.getUniformLocation(PS,'a'),.45);
+  for(const q of parts)if(q.sh)drawMesh(PS,MESH[q.k],q.m,[q.sx,q.sy,q.sz]);
+  gl.disable(gl.BLEND);gl.depthMask(true)}
+ gl.disable(gl.STENCIL_TEST);gl.disable(gl.POLYGON_OFFSET_FILL);gl.colorMask(true,true,true,true);
+}
+let last=performance.now();
+function loop(now){const dt=Math.min(.05,(now-last)/1000);last=now;update(dt);frame();requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+window.__game={pl,cam,world};
+</script></body></html>
