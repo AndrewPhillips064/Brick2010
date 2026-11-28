@@ -29,7 +29,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 <tr><td>H</td><td>Show or hide these instructions</td></tr>
 </table>
 <div class="go" id="go">PLAY</div>
-<div class="sm">Climb the coloured steps and watch your shadow. Press H any time.<br>version 0.7</div>
+<div class="sm">Climb the coloured steps and watch your shadow. Press H any time.<br>version 0.8</div>
 </div></div>
 <script>
 "use strict";
@@ -59,18 +59,21 @@ function prog(v,f){const p=gl.createProgram();gl.attachShader(p,sh(gl.VERTEX_SHA
 const P=prog(`
 attribute vec3 p;attribute vec3 n;attribute vec2 uv;attribute float top;
 uniform mat4 vp,model;uniform vec3 size;
-varying vec3 vn;varying vec2 vuv;varying float vtop;
-void main(){vec4 w=model*vec4(p,1.);gl_Position=vp*w;vn=mat3(model)*n;vuv=uv*size.xz;vtop=top;}`,
+varying vec3 vn;varying vec2 vuv;varying float vtop;varying vec3 vloc,vwld;
+void main(){vec4 w=model*vec4(p,1.);gl_Position=vp*w;vn=mat3(model)*n;vuv=uv*size.xz;vtop=top;vloc=p;vwld=w.xyz;}`,
 `precision mediump float;
-varying vec3 vn;varying vec2 vuv;varying float vtop;
-uniform vec3 col;uniform sampler2D tex;uniform float studs;
+varying vec3 vn;varying vec2 vuv;varying float vtop;varying vec3 vloc,vwld;
+uniform vec3 col;uniform sampler2D tex;uniform sampler2D faceTex;uniform float studs;uniform float faceOn;uniform vec3 eye;
 const vec3 L0=vec3(-0.4458,0.8256,0.3382);
 const vec3 L1=vec3(0.5164,-0.5164,-0.6770);
 void main(){vec3 N=normalize(vn);
  float d=max(dot(N,L0),0.)*0.62+clamp(dot(N,L1),0.,1.)*0.22+0.42;
  vec4 t=texture2D(tex,vuv*.5);
  vec3 base=mix(col,t.rgb,t.a*vtop*studs);
- gl_FragColor=vec4(base*d,1.);}`);
+ if(faceOn>0.5&&vloc.z<0.){vec4 f=texture2D(faceTex,vec2(0.5-vloc.x/1.25,0.5-vloc.y/1.25));base=mix(base,f.rgb,f.a);}
+ vec3 c=base*d;
+ if(faceOn>0.5){vec3 V=normalize(eye-vwld);vec3 H=normalize(L0+V);c+=vec3(pow(max(dot(N,H),0.),30.)*0.35);}
+ gl_FragColor=vec4(c,1.);}`);
 const PS=prog(`
 attribute vec3 p;
 uniform mat4 vp,model;uniform float planeY;
@@ -110,12 +113,15 @@ function sphere(la=18,lo=28){const v=[],i=[];
 // real 2010 client meshes (torso.mesh / leftarm.mesh from content/fonts, each vertex has its own face normal, 0.065 chamfer)
 const REAL={torso:{"v":[-0.935,0.935,0.5,0.0,0.0,1.0,-0.435,1.0,0,-0.935,-0.935,0.5,0.0,0.0,1.0,-0.435,1.0,0,0.935,-0.935,0.5,0.0,0.0,1.0,1.435,1.0,0,0.935,0.935,0.5,0.0,0.0,1.0,1.435,1.0,0,-0.935,1.0,0.435,0.0,1.0,0.0,-0.435,0.935,1,-1.0,0.935,0.435,-1.0,0.0,0.0,-0.5,0.935,0,-1.0,-0.935,0.435,-1.0,0.0,0.0,-0.5,0.935,0,-0.935,-1.0,0.435,0.0,-1.0,0.0,-0.435,0.935,0,0.935,-1.0,0.435,0.0,-1.0,0.0,1.435,0.935,0,1.0,-0.935,0.435,1.0,0.0,0.0,1.5,0.935,0,1.0,0.935,0.435,1.0,0.0,0.0,1.5,0.935,0,0.935,1.0,0.435,0.0,1.0,0.0,1.435,0.935,1,-0.935,1.0,0.435,0.0,1.0,0.0,-0.435,0.935,1,-0.935,1.0,-0.435,0.0,1.0,0.0,-0.435,0.065,1,-1.0,0.935,-0.435,-1.0,0.0,0.0,-0.5,0.065,0,-1.0,-0.935,-0.435,-1.0,0.0,0.0,-0.5,0.065,0,-0.935,-1.0,-0.435,0.0,-1.0,0.0,-0.435,0.065,0,-0.935,-1.0,0.435,0.0,-1.0,0.0,-0.435,0.935,0,-0.935,-1.0,0.435,0.0,-1.0,0.0,-0.435,0.935,0,-0.935,-1.0,-0.435,0.0,-1.0,0.0,-0.435,0.065,0,0.935,-1.0,-0.435,0.0,-1.0,0.0,1.435,0.065,0,0.935,-1.0,0.435,0.0,-1.0,0.0,1.435,0.935,0,0.935,-1.0,0.435,0.0,-1.0,0.0,1.435,0.935,0,0.935,-1.0,-0.435,0.0,-1.0,0.0,1.435,0.065,0,1.0,-0.935,-0.435,1.0,0.0,0.0,1.5,0.065,0,1.0,-0.935,0.435,1.0,0.0,0.0,1.5,0.935,0,1.0,0.935,-0.435,1.0,0.0,0.0,1.5,0.065,0,1.0,0.935,0.435,1.0,0.0,0.0,1.5,0.935,0,0.935,1.0,-0.435,0.0,1.0,0.0,1.435,0.065,1,0.935,1.0,0.435,0.0,1.0,0.0,1.435,0.935,1,0.935,1.0,0.435,0.0,1.0,0.0,1.435,0.935,1,0.935,1.0,-0.435,0.0,1.0,0.0,1.435,0.065,1,-0.935,1.0,-0.435,0.0,1.0,0.0,-0.435,0.065,1,-0.935,1.0,0.435,0.0,1.0,0.0,-0.435,0.935,1,-0.935,1.0,-0.435,0.0,1.0,0.0,-0.435,0.065,1,-0.935,0.935,-0.5,0.0,0.0,-1.0,-0.435,0.0,0,-0.935,-0.935,-0.5,0.0,0.0,-1.0,-0.435,0.0,0,-0.935,-1.0,-0.435,0.0,-1.0,0.0,-0.435,0.065,0,0.935,-0.935,-0.5,0.0,0.0,-1.0,1.435,0.0,0,0.935,-1.0,-0.435,0.0,-1.0,0.0,1.435,0.065,0,0.935,0.935,-0.5,0.0,0.0,-1.0,1.435,0.0,0,0.935,1.0,-0.435,0.0,1.0,0.0,1.435,0.065,1],"i":[0,1,2,0,2,3,0,4,5,0,5,6,0,6,1,1,6,7,1,7,8,1,8,2,2,8,9,2,9,10,2,10,3,3,10,11,3,11,4,3,4,0,12,13,14,12,14,5,5,14,15,5,15,6,6,15,16,6,16,17,18,19,20,18,20,21,22,23,24,22,24,25,25,24,26,25,26,27,27,26,28,27,28,29,30,31,32,30,32,33,34,35,14,14,35,36,14,36,15,15,36,37,37,36,38,37,38,39,39,38,24,24,38,40,24,40,26,26,40,41,41,40,35,41,35,34,40,38,36,40,36,35]},limb:{"v":[-0.435,0.935,0.5,0.0,0.0,1.0,0.065,1.0,0,-0.435,-0.935,0.5,0.0,0.0,1.0,0.065,1.0,0,0.435,-0.935,0.5,0.0,0.0,1.0,0.935,1.0,0,0.435,0.935,0.5,0.0,0.0,1.0,0.935,1.0,0,-0.435,1.0,0.435,0.0,1.0,0.0,0.065,0.935,1,-0.5,0.935,0.435,-1.0,0.0,0.0,0.0,0.935,0,-0.5,-0.935,0.435,-1.0,0.0,0.0,0.0,0.935,0,-0.435,-1.0,0.435,-0.0,-1.0,-0.0,0.065,0.935,0,0.435,-1.0,0.435,-0.0,-1.0,-0.0,0.935,0.935,0,0.5,-0.935,0.435,1.0,0.0,0.0,1.0,0.935,0,0.5,0.935,0.435,1.0,0.0,0.0,1.0,0.935,0,0.435,1.0,0.435,0.0,1.0,0.0,0.935,0.935,1,-0.435,1.0,0.435,0.0,1.0,0.0,0.065,0.935,1,-0.435,1.0,-0.435,0.0,1.0,0.0,0.065,0.065,1,-0.5,0.935,-0.435,-1.0,0.0,0.0,0.0,0.065,0,-0.5,-0.935,-0.435,-1.0,0.0,0.0,0.0,0.065,0,-0.435,-1.0,-0.435,-0.0,-1.0,-0.0,0.065,0.065,0,-0.435,-1.0,0.435,-0.0,-1.0,-0.0,0.065,0.935,0,-0.435,-1.0,0.435,-0.0,-1.0,-0.0,0.065,0.935,0,-0.435,-1.0,-0.435,-0.0,-1.0,-0.0,0.065,0.065,0,0.435,-1.0,-0.435,-0.0,-1.0,-0.0,0.935,0.065,0,0.435,-1.0,0.435,-0.0,-1.0,-0.0,0.935,0.935,0,0.435,-1.0,0.435,-0.0,-1.0,-0.0,0.935,0.935,0,0.435,-1.0,-0.435,-0.0,-1.0,-0.0,0.935,0.065,0,0.5,-0.935,-0.435,1.0,0.0,0.0,1.0,0.065,0,0.5,-0.935,0.435,1.0,0.0,0.0,1.0,0.935,0,0.5,0.935,-0.435,1.0,0.0,0.0,1.0,0.065,0,0.5,0.935,0.435,1.0,0.0,0.0,1.0,0.935,0,0.435,1.0,-0.435,0.0,1.0,0.0,0.935,0.065,1,0.435,1.0,0.435,0.0,1.0,0.0,0.935,0.935,1,0.435,1.0,0.435,0.0,1.0,0.0,0.935,0.935,1,0.435,1.0,-0.435,0.0,1.0,0.0,0.935,0.065,1,-0.435,1.0,-0.435,0.0,1.0,0.0,0.065,0.065,1,-0.435,1.0,0.435,0.0,1.0,0.0,0.065,0.935,1,-0.435,1.0,-0.435,0.0,1.0,0.0,0.065,0.065,1,-0.435,0.935,-0.5,0.0,0.0,-1.0,0.065,0.0,0,-0.435,-0.935,-0.5,0.0,0.0,-1.0,0.065,0.0,0,-0.435,-1.0,-0.435,-0.0,-1.0,-0.0,0.065,0.065,0,0.435,-0.935,-0.5,0.0,0.0,-1.0,0.935,0.0,0,0.435,-1.0,-0.435,-0.0,-1.0,-0.0,0.935,0.065,0,0.435,0.935,-0.5,0.0,0.0,-1.0,0.935,0.0,0,0.435,1.0,-0.435,0.0,1.0,0.0,0.935,0.065,1],"i":[0,1,2,0,2,3,0,4,5,0,5,6,0,6,1,1,6,7,1,7,8,1,8,2,2,8,9,2,9,10,2,10,3,3,10,11,3,11,4,3,4,0,12,13,14,12,14,5,5,14,15,5,15,6,6,15,16,6,16,17,18,19,20,18,20,21,22,23,24,22,24,25,25,24,26,25,26,27,27,26,28,27,28,29,30,31,32,30,32,33,34,35,14,14,35,36,14,36,15,15,36,37,37,36,38,37,38,39,39,38,24,24,38,40,24,40,26,26,40,41,41,40,35,41,35,34,40,38,36,40,36,35]}};
 function realMesh(d){return mesh(d.v,d.i)}
-// 2010 head: round cylinder (1.25 wide, 1 tall) with a small chamfer on both rim edges. segments are flat-shaded rings.
-function head(seg=32){const v=[],i=[];
- const S=[[[0,-.5],[.44,-.5],[0,-1],0],[[.44,-.5],[.5,-.44],[.7071,-.7071],0],[[.5,-.44],[.5,.44],[1,0],0],[[.5,.44],[.44,.5],[.7071,.7071],0],[[.44,.5],[0,.5],[0,1],0]];
- for(const [a,b,n] of S){const base=v.length/9;
+// 2010 head: built-in SpecialMesh "Head" (MeshType 0, Scale 1.25, no mesh file): round cylinder 1.25 wide and 1.25 tall with a rounded rim.
+function head(seg=40,arc=8){const R=.625,H=.625,rr=.2,v=[],i=[];
+ const prof=[];prof.push([0,H,0,1]);
+ for(let k=0;k<=arc;k++){const a=k/arc*Math.PI/2;prof.push([R-rr+rr*Math.sin(a),H-rr+rr*Math.cos(a),Math.sin(a),Math.cos(a)])}
+ for(let k=0;k<=arc;k++){const a=Math.PI/2+k/arc*Math.PI/2;prof.push([R-rr+rr*Math.sin(a),-(H-rr)+rr*Math.cos(a),Math.sin(a),Math.cos(a)])}
+ prof.push([0,-H,0,-1]);
+ for(let j=0;j<prof.length-1;j++){const A=prof[j],B=prof[j+1],base=v.length/9;
   for(let k=0;k<=seg;k++){const t=k/seg*Math.PI*2,c=Math.cos(t),s=Math.sin(t);
-   for(const q of [a,b])v.push(q[0]*c,q[1],q[0]*s,n[0]*c,n[1],n[0]*s,0,0,0)}
+   for(const q of [A,B])v.push(q[0]*c,q[1],q[0]*s,q[2]*c,q[3],q[2]*s,0,0,0)}
   for(let k=0;k<seg;k++){const o=base+k*2;i.push(o,o+1,o+3,o,o+3,o+2)}}
  return mesh(v,i)}
 const MESH={box:box(),cyl:cyl(),sphere:sphere(),torso:realMesh(REAL.torso),limb:realMesh(REAL.limb),head:head()};
@@ -132,6 +138,18 @@ gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Ar
  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.REPEAT)};
  im.src="data:image/png;base64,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"})();
+
+// real 2010 client face texture: content/textures/face.png (applied to the front of the head)
+const faceTex=gl.createTexture();
+gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,faceTex);
+gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([0,0,0,0]));
+(function(){const im=new Image();im.onload=()=>{
+ gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,faceTex);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
+ gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,im);
+ gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.activeTexture(gl.TEXTURE0)};
+ im.src="data:image/png;base64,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"})();
 
 // ---------- world ----------
 const C={grey:[.64,.64,.65],red:[.77,.16,.11],blue:[.05,.41,.67],yellow:[.96,.8,.19],green:[.3,.59,.31],white:[.95,.95,.95],orange:[.85,.52,.25],stone:[.4,.45,.5],skin:[.96,.8,.19],torso:[.05,.41,.67],legs:[.64,.74,.28],black:[.05,.05,.05]};
@@ -211,9 +229,7 @@ function bodyParts(){
   if(pivot){m=M.mul(root,M.mul(M.T(pivot[0],pivot[1],pivot[2]),M.mul(M.RX(ang),M.T(x-pivot[0],y-pivot[1],z-pivot[2]))))}
   P.push({k,m,sx,sy,sz,c,sh})};
  part('torso',1,1,1,0,3,0,C.torso);
- part('head',1.25,1,1.25,0,4.5,0,C.skin);
- part('box',.14,.2,.04,-.2,4.62,-.63,C.black,false);part('box',.14,.2,.04,.2,4.62,-.63,C.black,false);
- part('box',.5,.07,.04,0,4.3,-.63,C.black,false);
+ part('head',1,1,1,0,4.5,0,C.skin);
  part('limb',1,1,1,-1.5,3,0,C.skin,true,[-1.5,4,0],air?Math.PI:sw);
  part('limb',1,1,1,1.5,3,0,C.skin,true,[1.5,4,0],air?Math.PI:-sw);
  part('limb',1,1,1,-.5,1,0,C.legs,true,[-.5,2,0],-sw);
@@ -230,6 +246,7 @@ function drawMesh(prg,mesh,model,size){gl.uniformMatrix4fv(gl.getUniformLocation
  bindMesh(mesh,prg);gl.drawElements(gl.TRIANGLES,mesh.n,gl.UNSIGNED_SHORT,0)}
 function drawLit(o,model){gl.uniform3fv(gl.getUniformLocation(P,'col'),o.c);
  gl.uniform1f(gl.getUniformLocation(P,'studs'),(o.k==='box'||o.k==='torso'||o.k==='limb')?1:0);
+ gl.uniform1f(gl.getUniformLocation(P,'faceOn'),o.k==='head'?1:0);
  drawMesh(P,MESH[o.k],model,[o.sx,o.sy,o.sz])}
 
 function resize(){const d=Math.min(devicePixelRatio||1,2);const w=innerWidth*d|0,h=innerHeight*d|0;if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}gl.viewport(0,0,cv.width,cv.height)}
@@ -264,7 +281,7 @@ function frame(){
  const vp=M.mul(M.persp(1.22,cv.width/cv.height,.25,1500),M.look(ce,look,[0,1,0]));
  gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);
  gl.useProgram(P);gl.uniformMatrix4fv(gl.getUniformLocation(P,'vp'),false,vp);
- gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex);gl.uniform1i(gl.getUniformLocation(P,'tex'),0);
+ gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex);gl.uniform1i(gl.getUniformLocation(P,'tex'),0);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,faceTex);gl.uniform1i(gl.getUniformLocation(P,'faceTex'),1);gl.activeTexture(gl.TEXTURE0);gl.uniform3f(gl.getUniformLocation(P,'eye'),ce[0],ce[1],ce[2]);
  for(const o of world)drawLit(o,M.T(o.x,o.y,o.z));
  const parts=bodyParts();
  if(!window.__hideChar)for(const q of parts)drawLit({k:q.k,sx:q.sx,sy:q.sy,sz:q.sz,c:q.c},q.m);
