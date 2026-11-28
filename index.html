@@ -30,7 +30,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 <tr><td>H</td><td>Show or hide these instructions</td></tr>
 </table>
 <div class="go" id="go">PLAY</div>
-<div class="sm">Climb the coloured steps and watch your shadow. Press H any time.<br>version 0.14.33</div>
+<div class="sm">Climb the coloured steps and watch your shadow. Press H any time.<br>version 0.14.34</div>
 </div></div>
 <script>
 "use strict";
@@ -92,7 +92,7 @@ void main(){vec3 N=normalize(vn);
  if(faceOn>0.5&&vloc.z<0.){vec4 f=texture2D(faceTex,vec2(0.5-vloc.x/1.2,0.5-vloc.y/1.2));base=mix(base,f.rgb,f.a);}
  vec3 c=base*d;
  if(shadowOn>.5&&vls.x>0.&&vls.x<1.&&vls.y>0.&&vls.y<1.){gB=shBias;
-  float sh=shadowAt(vls.xy,vls.z),ss=0.;if(selfSh>.5){float q=0.,e2=1.6/SZ;for(int j=-3;j<=3;j++){float fj=float(j),wj=fj==0.?20.:(abs(fj)==1.?15.:(abs(fj)==2.?6.:1.));for(int i=-3;i<=3;i++){float fi=float(i),wi=fi==0.?20.:(abs(fi)==1.?15.:(abs(fi)==2.?6.:1.));q+=wi*wj*bil(vls.xy+vec2(fi,fj)*e2,vls.z);}}sh=smoothstep(.3,.7,q/4096.);}
+  float sh=shadowAt(vls.xy,vls.z),ss=0.;if(selfSh>.5){float q=0.,e2=2./SZ;for(int j=-3;j<=3;j++){float fj=float(j),wj=fj==0.?20.:(abs(fj)==1.?15.:(abs(fj)==2.?6.:1.));for(int i=-3;i<=3;i++){float fi=float(i),wi=fi==0.?20.:(abs(fi)==1.?15.:(abs(fi)==2.?6.:1.));q+=wi*wj*bil(vls.xy+vec2(fi,fj)*e2,vls.z);}}sh=smoothstep(.3,.7,q/4096.);}
   if(selfSh>.5){vec3 Nq=faceOn>.5?N:vsn;if(faceOn>.5){float a=atan(N.x,N.z),st=.5236;a=floor(a/st+.5)*st;float hl=length(N.xz);Nq=vec3(sin(a)*hl,N.y,cos(a)*hl);}
    float st0=step(dot(Nq,vec3(-.4577,.8478,.2788)),0.);ss=st0;if(faceOn<.5)c*=1.-.1*camShade*step(.25,N.y);
    if(faceOn<.5)c*=1.-.2*st0;else c*=1.-.15*st0;}
@@ -134,7 +134,7 @@ precision highp float;
 precision mediump float;
 #endif
 uniform float pid;void main(){float z=gl_FragCoord.z;vec3 e=vec3(z,fract(z*255.),fract(z*65025.));e.x-=e.y/255.;e.y-=e.z/255.;gl_FragColor=vec4(e,pid);}`);
-const SMS=Math.min(4096,gl.getParameter(gl.MAX_TEXTURE_SIZE),gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)),smTex=gl.createTexture(),smFB=gl.createFramebuffer(),smDB=gl.createRenderbuffer();
+const SMS=Math.min(6144,gl.getParameter(gl.MAX_TEXTURE_SIZE),gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)),smTex=gl.createTexture(),smFB=gl.createFramebuffer(),smDB=gl.createRenderbuffer();
 gl.bindTexture(gl.TEXTURE_2D,smTex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,SMS,SMS,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
 gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
 gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
@@ -445,7 +445,7 @@ function frame(){
  const parts=bodyParts();
  { // shadow map: avatar silhouette + depth seen from the sun (orthographic, 16 studs wide, follows the avatar)
   const cx=pl.x,cy=pl.y+2.5,cz=pl.z,L=Math.hypot(...SUN),dv=SUN.map(x=>x/L);
-  const lvp=M.mul(M.ortho(-4.5,4.5,-4.5,4.5,1,70),M.look([cx-dv[0]*35,cy-dv[1]*35,cz-dv[2]*35],[cx,cy,cz],[0,1,0]));
+  const lvp=M.mul(M.ortho(-3.5,3.5,-3.5,3.5,1,70),M.look([cx-dv[0]*35,cy-dv[1]*35,cz-dv[2]*35],[cx,cy,cz],[0,1,0]));
   gl.bindFramebuffer(gl.FRAMEBUFFER,smFB);gl.viewport(0,0,SMS,SMS);gl.clearColor(1,1,1,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
   gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.disable(gl.BLEND);gl.useProgram(PD);gl.uniformMatrix4fv(gl.getUniformLocation(PD,'vp'),false,lvp);
   parts.forEach((q,i)=>{if(!q.sh)return;gl.uniform1f(gl.getUniformLocation(PD,'pid'),.55+.045*i);drawMesh(PD,MESH[q.k],q.m,[q.sx,q.sy,q.sz])});
@@ -467,7 +467,7 @@ requestAnimationFrame(loop);
 window.__game={pl,cam,world};
 
 // ---------- live auto-update: asks GitHub for the newest commit, then loads that exact commit (no CDN cache), swaps without relaunching ----------
-const VERSION='0.14.33';
+const VERSION='0.14.34';
 (function(){const REPO='AndrewPhillips064/Brick2010';
  let busy=false,bar=null,lastSha=null,lastRun=0;
  function newer(a,b){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const p=x[i]||0,q=y[i]||0;if(p!==q)return p>q}return false}
