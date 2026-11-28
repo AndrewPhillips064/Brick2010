@@ -29,7 +29,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 <tr><td>H</td><td>Show or hide these instructions</td></tr>
 </table>
 <div class="go" id="go">PLAY</div>
-<div class="sm">Climb the coloured steps and watch your shadow. Press H any time.<br>version 0.9.6</div>
+<div class="sm">Climb the coloured steps and watch your shadow. Press H any time.<br>version 0.9.7</div>
 </div></div>
 <script>
 "use strict";
@@ -115,7 +115,7 @@ const REAL={torso:{"v":[-0.935,0.935,0.5,0.0,0.0,1.0,-0.435,1.0,0,-0.935,-0.935,
 for(let i=6;i<REAL.torso.v.length;i+=9)REAL.torso.v[i]+=.5; // torso top is 2 studs wide: stud centres at x=+-0.5 (was 0 and +-1)
 function realMesh(d){return mesh(d.v,d.i)}
 // 2010 head: built-in SpecialMesh "Head" (MeshType 0, Scale 1.25, no mesh file): round cylinder measured from the real 2010 client: 1.15 wide and tall, top rim r.3, bottom r.2 (front view vs torso 2 studs).
-function head(seg=40,arc=8){const R=.6,H=.6,rt=.28,rb=.28,v=[],i=[];
+function head(seg=40,arc=3){const R=.6,H=.6,rt=.28,rb=.28,v=[],i=[];
  const prof=[];prof.push([0,H,0,1]);
  for(let k=0;k<=arc;k++){const a=k/arc*Math.PI/2;prof.push([R-rt+rt*Math.sin(a),H-rt+rt*Math.cos(a),Math.sin(a),Math.cos(a)])}
  for(let k=0;k<=arc;k++){const a=Math.PI/2+k/arc*Math.PI/2;prof.push([R-rb+rb*Math.sin(a),-(H-rb)+rb*Math.cos(a),Math.sin(a),Math.cos(a)])}
@@ -319,7 +319,7 @@ requestAnimationFrame(loop);
 window.__game={pl,cam,world};
 
 // ---------- live auto-update: checks GitHub every 20 s and swaps in the new version without relaunching ----------
-const VERSION='0.9.6';
+const VERSION='0.9.7';
 (function(){const URLS=['https://raw.githubusercontent.com/AndrewPhillips064/Brick2010/main/index.html'];
  let busy=false,bar=null;
  async function check(){if(busy)return;busy=true;
