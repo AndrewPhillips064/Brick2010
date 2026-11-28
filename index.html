@@ -30,7 +30,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 <tr><td>H</td><td>Show or hide these instructions</td></tr>
 </table>
 <div class="go" id="go">PLAY</div>
-<div class="sm">Climb the coloured steps and watch your shadow. Press H any time.<br>version 0.14.11</div>
+<div class="sm">Climb the coloured steps and watch your shadow. Press H any time.<br>version 0.14.12</div>
 </div></div>
 <script>
 "use strict";
@@ -87,11 +87,10 @@ void main(){vec3 N=normalize(vn);
  if(faceOn>0.5&&vloc.z<0.){vec4 f=texture2D(faceTex,vec2(0.5-vloc.x/1.2,0.5-vloc.y/1.2));base=mix(base,f.rgb,f.a);}
  vec3 c=base*d;
  if(shadowOn>.5&&vls.x>0.&&vls.x<1.&&vls.y>0.&&vls.y<1.){gB=shBias+selfSh*.02*(1.-clamp(dot(N,vec3(-.4577,.8478,.2788))*3.,0.,1.));
-  float sh=shadowAt(vls.xy,vls.z);
+  float sh=shadowAt(vls.xy,vls.z),ss=0.;
   if(selfSh>.5){vec3 Nq=N;if(faceOn>.5){float a=atan(N.x,N.z),st=.5236;a=floor(a/st+.5)*st;float hl=length(N.xz);Nq=vec3(sin(a)*hl,N.y,cos(a)*hl);}
-   float st0=step(dot(Nq,vec3(-.4577,.8478,.2788)),0.);sh=max(sh,st0);if(faceOn<.5)sh=max(sh,camShade*step(.25,N.y));
-   if(faceOn<.5)c*=1.-.2*st0;}
-  c*=mix(vec3(1.),shTone,sh);}
+   ss=step(dot(Nq,vec3(-.4577,.8478,.2788)),0.);if(faceOn<.5)ss=max(ss,camShade*step(.25,N.y));}
+  c*=mix(vec3(1.),shTone,sh)*mix(vec3(1.),shTone,ss);}
  if(faceOn>0.5){vec3 V=normalize(eye-vwld);vec3 H=normalize(L0+V);c+=vec3(pow(max(dot(N,H),0.),30.)*0.35);}
  gl_FragColor=vec4(c,1.);}`);
 
@@ -462,7 +461,7 @@ requestAnimationFrame(loop);
 window.__game={pl,cam,world};
 
 // ---------- live auto-update: asks GitHub for the newest commit, then loads that exact commit (no CDN cache), swaps without relaunching ----------
-const VERSION='0.14.11';
+const VERSION='0.14.12';
 (function(){const REPO='AndrewPhillips064/Brick2010';
  let busy=false,bar=null,lastSha=null,lastRun=0;
  function newer(a,b){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const p=x[i]||0,q=y[i]||0;if(p!==q)return p>q}return false}
