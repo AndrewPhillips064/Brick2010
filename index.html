@@ -29,7 +29,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 <tr><td>H</td><td>Show or hide these instructions</td></tr>
 </table>
 <div class="go" id="go">PLAY</div>
-<div class="sm">Climb the coloured steps and watch your shadow. Press H any time.<br>version 0.9.8</div>
+<div class="sm">Climb the coloured steps and watch your shadow. Press H any time.<br>version 0.9.9</div>
 </div></div>
 <script>
 "use strict";
@@ -319,13 +319,14 @@ requestAnimationFrame(loop);
 window.__game={pl,cam,world};
 
 // ---------- live auto-update: checks GitHub every 20 s and swaps in the new version without relaunching ----------
-const VERSION='0.9.8';
+const VERSION='0.9.9';
 (function(){const URLS=['https://raw.githubusercontent.com/AndrewPhillips064/Brick2010/main/index.html'];
  let busy=false,bar=null;
+ function newer(a,b){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const p=x[i]||0,q=y[i]||0;if(p!==q)return p>q}return false}
  async function check(){if(busy)return;busy=true;
   try{const r=await fetch(URLS[0]+'?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw 0;const t=await r.text();
    const m=t.match(/const VERSION='([^']+)'/);
-   if(m&&m[1]!==VERSION&&t.indexOf('</html>')>0){
+   if(m&&newer(m[1],VERSION)&&t.indexOf('</html>')>0){
     if(!bar){bar=document.createElement('div');bar.style.cssText='position:fixed;top:8px;left:50%;transform:translateX(-50%);background:#1b6;color:#fff;font:600 14px sans-serif;padding:8px 16px;border-radius:6px;cursor:pointer;z-index:99;box-shadow:0 2px 8px #0006';document.body.appendChild(bar)}
     bar.textContent='Updating to '+m[1]+'...';
     setTimeout(()=>{location.replace(URL.createObjectURL(new Blob([t],{type:'text/html'})))},300)}}
