@@ -29,7 +29,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 <tr><td>H</td><td>Show or hide these instructions</td></tr>
 </table>
 <div class="go" id="go">PLAY</div>
-<div class="sm">Climb the coloured steps and watch your shadow. Press H any time.<br>version 0.9.7</div>
+<div class="sm">Climb the coloured steps and watch your shadow. Press H any time.<br>version 0.9.8</div>
 </div></div>
 <script>
 "use strict";
@@ -245,7 +245,7 @@ function bindMesh(m,prg){gl.bindBuffer(gl.ARRAY_BUFFER,m.b);gl.bindBuffer(gl.ELE
 function drawMesh(prg,mesh,model,size){gl.uniformMatrix4fv(gl.getUniformLocation(prg,'model'),false,M.mul(model,M.S(size[0],size[1],size[2])));
  if(prg===P)gl.uniform3f(gl.getUniformLocation(prg,'size'),size[0],size[1],size[2]);
  bindMesh(mesh,prg);gl.drawElements(gl.TRIANGLES,mesh.n,gl.UNSIGNED_SHORT,0)}
-let STUD_ROT=[1,0,0,1];
+let STUD_ROT=[-1,0,0,-1];
 function drawLit(o,model){gl.uniform3fv(gl.getUniformLocation(P,'col'),o.c);
  gl.uniform1f(gl.getUniformLocation(P,'studs'),(o.k==='box'||o.k==='torso'||o.k==='limb')?1:0);
  gl.uniform1f(gl.getUniformLocation(P,'faceOn'),o.k==='head'?1:0);
@@ -319,7 +319,7 @@ requestAnimationFrame(loop);
 window.__game={pl,cam,world};
 
 // ---------- live auto-update: checks GitHub every 20 s and swaps in the new version without relaunching ----------
-const VERSION='0.9.7';
+const VERSION='0.9.8';
 (function(){const URLS=['https://raw.githubusercontent.com/AndrewPhillips064/Brick2010/main/index.html'];
  let busy=false,bar=null;
  async function check(){if(busy)return;busy=true;
