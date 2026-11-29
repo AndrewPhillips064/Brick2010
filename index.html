@@ -31,7 +31,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 <tr><td>H</td><td>Show or hide these instructions</td></tr>
 </table>
 <div class="go" id="go">PLAY</div>
-<div class="sm">Climb the coloured steps and watch your shadow. Press H any time.<br>version 0.14.60</div>
+<div class="sm">Climb the coloured steps and watch your shadow. Press H any time.<br>version 0.14.61</div>
 </div></div>
 <script>
 "use strict";
@@ -366,7 +366,8 @@ function update(dt){
  if(cam.shift&&!pl.moving){let d=cam.yaw-pl.yaw;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;pl.yaw+=d*Math.min(1,dt*14)}
  if(keys.Space&&pl.onGround){pl.vy=52;pl.onGround=false}
  pl.vy-=196.2*dt;let ny=pl.y+pl.vy*dt;pl.onGround=false;
- const hit=world.find(o=>overlap(o,pl.x,ny,pl.z,.9,.9));
+ let land=null;if(pl.vy<=0){for(const o of world){if(!o.solid||o.sy<=0)continue;const top=o.y+o.sy/2;if(Math.abs(pl.x-o.x)<o.sx/2+.9&&Math.abs(pl.z-o.z)<o.sz/2+.9&&pl.y>=top-.05&&ny<top&&(!land||top>land.y+land.sy/2))land=o}} // swept landing: a long frame can't step through a thin part
+ const hit=land||world.find(o=>overlap(o,pl.x,ny,pl.z,.9,.9));
  if(hit){if(pl.vy>0&&pl.y+HH<=hit.y-hit.sy/2+.05){ny=hit.y-hit.sy/2-HH}else{ny=hit.y+hit.sy/2;pl.onGround=true}pl.vy=0}
  pl.y=ny;if(pl.y<-100){pl.x=0;pl.y=3;pl.z=5;pl.vy=0}
  if(pl.moving||!pl.onGround)pl.t+=dt;
@@ -559,7 +560,7 @@ requestAnimationFrame(loop);
 window.__game={pl,cam,world};
 
 // ---------- live auto-update: asks GitHub for the newest commit, then loads that exact commit (no CDN cache), swaps without relaunching ----------
-const VERSION='0.14.60';
+const VERSION='0.14.61';
 (function(){const REPO='AndrewPhillips064/Brick2010';
  let busy=false,bar=null,lastSha=null,lastRun=0;
  function newer(a,b){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const p=x[i]||0,q=y[i]||0;if(p!==q)return p>q}return false}
