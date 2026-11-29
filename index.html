@@ -31,7 +31,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 <tr><td>H</td><td>Show or hide these instructions</td></tr>
 </table>
 <div class="go" id="go">PLAY</div>
-<div class="sm">Climb the coloured steps and watch your shadow. Press H any time.<br>version 0.14.45</div>
+<div class="sm">Climb the coloured steps and watch your shadow. Press H any time.<br>version 0.14.46</div>
 </div></div>
 <script>
 "use strict";
@@ -440,7 +440,7 @@ for(const k in cfg){const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);g
  MATS[k]={t,m:cfg[k][0],s:cfg[k][1],r:cfg[k][2]};const im=new Image();im.onload=()=>{gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,t);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,im);gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.activeTexture(gl.TEXTURE0)};im.src=src[k]}}
 function drawLit(o,model,recv=true,pidx=-1){gl.uniform1f(gl.getUniformLocation(P,'mapOn'),1);gl.uniform1f(gl.getUniformLocation(P,'selfA'),pidx<0?-1:.55+.045*pidx);gl.uniform1f(gl.getUniformLocation(P,'shadowOn'),1);gl.uniform1f(gl.getUniformLocation(P,'shBias'),recv?.0006:.0012);gl.uniform1f(gl.getUniformLocation(P,'camShade'),((window.__cam[0]-pl.x)*-.4577+(window.__cam[2]-pl.z)*.2788)<0?1:0);gl.uniform1f(gl.getUniformLocation(P,'selfSh'),recv?0:1);gl.uniform3fv(gl.getUniformLocation(P,'col'),o.c);
  gl.uniform1f(gl.getUniformLocation(P,'studs'),(o.k==='box'||o.k==='torso'||o.k==='limb')?1:0);
- {gl.uniform1f(gl.getUniformLocation(P,'ks'),(!o.mat&&recv)?.75:0);const mt=o.mat?MATS[o.mat]:null;gl.uniform1f(gl.getUniformLocation(P,'mat'),mt?mt.m:0);if(mt){gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,mt.t);gl.uniform1i(gl.getUniformLocation(P,'mtex'),3);gl.uniform1f(gl.getUniformLocation(P,'mscale'),mt.s);gl.uniform1f(gl.getUniformLocation(P,'mrefl'),mt.r);if(mt.r>0){gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,ENVT);gl.uniform1i(gl.getUniformLocation(P,'etex'),4);const V=window.__VW;gl.uniform3f(gl.getUniformLocation(P,'vR'),V[0],V[4],V[8]);gl.uniform3f(gl.getUniformLocation(P,'vU'),V[1],V[5],V[9]);gl.uniform3f(gl.getUniformLocation(P,'vF'),-V[2],-V[6],-V[10])}gl.activeTexture(gl.TEXTURE0)}else gl.uniform1f(gl.getUniformLocation(P,'mrefl'),0)}
+ {gl.uniform1f(gl.getUniformLocation(P,'ks'),(!o.mat)?.75:0);const mt=o.mat?MATS[o.mat]:null;gl.uniform1f(gl.getUniformLocation(P,'mat'),mt?mt.m:0);if(mt){gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,mt.t);gl.uniform1i(gl.getUniformLocation(P,'mtex'),3);gl.uniform1f(gl.getUniformLocation(P,'mscale'),mt.s);gl.uniform1f(gl.getUniformLocation(P,'mrefl'),mt.r);if(mt.r>0){gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,ENVT);gl.uniform1i(gl.getUniformLocation(P,'etex'),4);const V=window.__VW;gl.uniform3f(gl.getUniformLocation(P,'vR'),V[0],V[4],V[8]);gl.uniform3f(gl.getUniformLocation(P,'vU'),V[1],V[5],V[9]);gl.uniform3f(gl.getUniformLocation(P,'vF'),-V[2],-V[6],-V[10])}gl.activeTexture(gl.TEXTURE0)}else gl.uniform1f(gl.getUniformLocation(P,'mrefl'),0)}
  gl.uniform1f(gl.getUniformLocation(P,'faceOn'),o.k==='head'?1:0);
  gl.uniform4fv(gl.getUniformLocation(P,'srot'),(o.k==='torso'||o.k==='limb')?STUD_ROT:[1,0,0,1]);
  if(o.k==='box'&&!o.nb&&o.sx<400){gl.uniformMatrix4fv(gl.getUniformLocation(P,'model'),false,model);gl.uniform3f(gl.getUniformLocation(P,'size'),o.sx,o.sy,o.sz);
@@ -556,7 +556,7 @@ requestAnimationFrame(loop);
 window.__game={pl,cam,world};
 
 // ---------- live auto-update: asks GitHub for the newest commit, then loads that exact commit (no CDN cache), swaps without relaunching ----------
-const VERSION='0.14.45';
+const VERSION='0.14.46';
 (function(){const REPO='AndrewPhillips064/Brick2010';
  let busy=false,bar=null,lastSha=null,lastRun=0;
  function newer(a,b){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const p=x[i]||0,q=y[i]||0;if(p!==q)return p>q}return false}
