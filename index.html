@@ -31,7 +31,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 <tr><td>H</td><td>Show or hide these instructions</td></tr>
 </table>
 <div class="go" id="go">PLAY</div>
-<div class="sm">Climb the coloured steps and watch your shadow. Press H any time.<br>version 0.14.67</div>
+<div class="sm">Climb the coloured steps and watch your shadow. Press H any time.<br>version 0.14.68</div>
 </div></div>
 <script>
 "use strict";
@@ -64,7 +64,7 @@ const P=prog(`
 attribute vec3 p;attribute vec3 n;attribute vec2 uv;attribute float top;
 uniform mat4 vp,model,lvp;uniform vec3 size;uniform vec3 eye;uniform float kexp;uniform float headv;
 varying vec3 vn;varying vec2 vuv;varying float vtop;varying vec3 vloc,vwld;varying vec3 vls;varying vec3 vsn;varying float vsp;
-void main(){vec3 an=abs(n);vec3 sn=an.x>=an.y&&an.x>=an.z?vec3(sign(n.x),0.,0.):(an.y>=an.z?vec3(0.,sign(n.y),0.):vec3(0.,0.,sign(n.z)));vsn=mat3(model)*sn;vec4 w=model*vec4(p,1.);gl_Position=vp*w;vec4 q=lvp*w;vls=q.xyz*.5+.5;vn=mat3(model)*n;vuv=uv*size.xz;vtop=top;vloc=p;vwld=w.xyz;vec3 wn=normalize(mat3(model)*n);vec3 L0v=vec3(-0.4458,0.8256,0.3382);float hd=dot(normalize(L0v+normalize(eye-w.xyz)),wn);vsp=headv>.5?(hd>0.?pow(hd,kexp*.6)*smoothstep(-.45,.05,dot(wn,L0v)):0.):((dot(wn,L0v)>0.&&hd>0.)?pow(hd,kexp):0.);}`,
+void main(){vec3 an=abs(n);vec3 sn=an.x>=an.y&&an.x>=an.z?vec3(sign(n.x),0.,0.):(an.y>=an.z?vec3(0.,sign(n.y),0.):vec3(0.,0.,sign(n.z)));vsn=mat3(model)*sn;vec4 w=model*vec4(p,1.);gl_Position=vp*w;vec4 q=lvp*w;vls=q.xyz*.5+.5;vn=mat3(model)*n;vuv=uv*size.xz;vtop=top;vloc=p;vwld=w.xyz;vec3 wn=normalize(mat3(model)*n);vec3 L0v=vec3(-0.4458,0.8256,0.3382);float hd=dot(normalize(L0v+normalize(eye-w.xyz)),wn);vsp=headv>.5?(hd>0.?pow(hd,kexp*.6):0.):((dot(wn,L0v)>0.&&hd>0.)?pow(hd,kexp):0.);}`,
 `#ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
 #else
@@ -104,7 +104,7 @@ void main(){vec3 N=normalize(vn);
    float st0=step(dot(Nq,vec3(-.4577,.8478,.2788)),0.);ss=st0;if(faceOn<.5)c*=1.-.1*camShade*step(.25,N.y);
    if(faceOn<.5)c*=1.-.2*st0;else c*=1.-.15*st0;}
   c*=mix(vec3(1.),shTone,max(sh,ss));shm=max(sh,ss);}
- if(faceOn>.5&&ks>0.)c=min(c+vec3(ks*vsp),vec3(1.)); /* head: shade/shadow never cuts the shine */
+ if(faceOn>.5&&ks>0.)c=min(c+vec3(ks*vsp*(1.+1.8*shm)),vec3(1.)); /* head: shade/shadow never cuts the shine */
  
  gl_FragColor=vec4(c,1.);}`);
 
@@ -561,7 +561,7 @@ requestAnimationFrame(loop);
 window.__game={pl,cam,world};
 
 // ---------- live auto-update: asks GitHub for the newest commit, then loads that exact commit (no CDN cache), swaps without relaunching ----------
-const VERSION='0.14.67';
+const VERSION='0.14.68';
 (function(){const REPO='AndrewPhillips064/Brick2010';
  let busy=false,bar=null,lastSha=null,lastRun=0;
  function newer(a,b){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const p=x[i]||0,q=y[i]||0;if(p!==q)return p>q}return false}
